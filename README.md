@@ -18,6 +18,8 @@ make check
 
 The executable is `src/gmediarender`. The build does not install it. Check dependencies first because configure can silently omit GStreamer. See the [migration report](docs/MIGRATION.md) for the exact ARM64 build flags and patch history.
 
+For guarded, commit-specific builds and operator-authorized deployment/rollback, see [development operations](docs/DEVELOPMENT.md). The bench lifecycle scripts are pending native validation.
+
 ## Local configuration and manual testing
 
 Keep device settings outside Git. Supply a unique stable UUID using `--uuid "$RENDERER_UUID"`, a network interface using `--interface-name "$RENDERER_INTERFACE"` and a port using `--port "$RENDERER_PORT"` when launching the renderer. These are shell substitutions for command-line options.

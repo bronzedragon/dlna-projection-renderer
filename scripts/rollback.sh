@@ -10,6 +10,18 @@ backup="$CONF.before-$version.bak"
 [[ "$(configured_version "$CONF")" == "$version" ]] || die "Configured version differs from rollback request"
 old="$(configured_version "$backup")"; version_ok "$old"
 [[ "$old" != "$version" && -x "$BIN_DIR/gmediarender-$old" ]] || die "Rollback binary unavailable"
+# Refuse to discard configuration edits made since deployment.
+python3 - "$backup" "$CONF" "$old" "$version" <<'PY'
+import re, sys
+from pathlib import Path
+backup, current, old, new = sys.argv[1:]
+expected, count = re.subn(
+    r"(?m)^ExecStart=/opt/projection-renderer/bin/gmediarender-" + re.escape(old) + r"(?=\s|$)",
+    "ExecStart=/opt/projection-renderer/bin/gmediarender-" + new,
+    Path(backup).read_text())
+if count != 1 or expected != Path(current).read_text():
+    raise SystemExit("FAIL: configuration changed since deployment; review and restore manually")
+PY
 if systemctl is-active --quiet "$SERVICE"; then
     [[ $# -eq 2 ]] || die "Do not use --failed-service on an active renderer"
     require_idle

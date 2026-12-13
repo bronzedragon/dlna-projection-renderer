@@ -44,7 +44,8 @@ Status as of 2026-12-13. This is a development plan, not a release announcement.
 | DEV-01 | Local Codex installation and inspection | Operational; sandbox limitations remain |
 | DEV-02 | GitHub access, licensing, source migration and push | Complete (4100bc2) |
 | DEV-03 | Persistent architecture and agent instructions | Documentation established |
-| DEV-04 | Reproducible build, Debian packaging, versioned deployment and rollback scripts | Next infrastructure milestone |
+| DEV-04a | Reproducible build, guarded deployment/rollback, status and navigation wrappers | Implemented; native validation pending |
+| DEV-04b | Restore and adapt Debian packaging | Next infrastructure milestone |
 | DEV-05 | Offline unit tests and authorized live regression automation | Planned |
 | DEV-06 | Isolated Debian ARM64 build environment on faster hardware | Planned |
 | DEV-07/08 | Optional restricted private development service and ChatGPT connectivity | Exploratory; availability and security review required |

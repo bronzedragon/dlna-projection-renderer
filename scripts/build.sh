@@ -16,6 +16,8 @@ mkdir "$out/source"
 git -C "$ROOT" archive "$commit" | tar -x -C "$out/source"
 (
     cd "$out/source"
+    # Do not let upstream git describe discover the enclosing checkout.
+    export GIT_CEILING_DIRECTORIES="$out"
     export DEB_BUILD_MAINT_OPTIONS=hardening=+all
     export CFLAGS="$(dpkg-buildflags --get CFLAGS)"
     export CPPFLAGS="$(dpkg-buildflags --get CPPFLAGS)"
