@@ -41,4 +41,4 @@ This is the existing state-changing navigation suite, gated on local idle status
 
 ## Pending
 
-DEV-04b restores Debian packaging source from the original 0.3-1 Debian tree, preserves Debian attribution, and adapts package version/name without replacing the installed stock package. The migration intentionally omitted debian/, so no package builder is claimed yet. All new scripts require native shell validation; live deployment is unverified.
+DEV-04b has a guarded package builder and an import assignment in [PACKAGING.md](PACKAGING.md). Adapted Debian source is still pending import from the original local 0.3-1 tree. Run no package installation or service activation. All new scripts require native shell validation; live deployment is unverified.
