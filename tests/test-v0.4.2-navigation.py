@@ -5,7 +5,7 @@ controller automations for the duration. Leaves the renderer idle on success.
 On a failure, preserves the current state for diagnostics.
 """
 import os
-import re
+import xml.etree.ElementTree as ET
 import subprocess
 import sys
 import time
@@ -29,8 +29,16 @@ def soap(action, expected_error=None, **args):
     result = subprocess.run(command, text=True, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, timeout=40)
     if expected_error is not None:
-        if result.returncode == 0 or not re.search(rf'\b{expected_error}\b', result.stdout):
-            fail(f'{action}: expected SOAP fault {expected_error}\n{result.stdout}')
+        # HTTP 500 is the envelope status; assert the actual SOAP fault code.
+        try:
+            xml = result.stdout.split("\nFAIL: ", 1)[0].strip()
+            root = ET.fromstring(xml)
+            code = root.find(".//{http://schemas.xmlsoap.org/soap/envelope/}Fault/detail/{urn:schemas-upnp-org:control-1-0}UPnPError/{urn:schemas-upnp-org:control-1-0}errorCode")
+            actual = code.text if code is not None else None
+        except ET.ParseError:
+            actual = None
+        if result.returncode == 0 or actual != str(expected_error):
+            fail(f'{action}: expected SOAP fault {expected_error}, got {actual}\n{result.stdout}')
         print(f'PASS: {action} rejected with {expected_error}')
         return {}
     if result.returncode != 0 or f'PASS: {action}' not in result.stdout:

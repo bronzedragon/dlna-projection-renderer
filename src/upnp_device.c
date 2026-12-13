@@ -119,7 +119,8 @@ void upnp_set_error(struct action_event *event, int error_code,
 	va_end(ap);
 
 	UpnpActionRequest_set_ActionResult(event->request, NULL);
-	UpnpActionRequest_set_ErrCode(event->request, UPNP_SOAP_E_ACTION_FAILED);
+	/* Preserve the action-specific SOAP fault, not a generic 501. */
+	UpnpActionRequest_set_ErrCode(event->request, error_code);
 	UpnpString *errStr = UpnpString_new();
 	UpnpString_set_String(errStr, buffer);
 	UpnpActionRequest_set_ErrStr(event->request, errStr);

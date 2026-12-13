@@ -1,5 +1,11 @@
 # Projection renderer changes
 
+## v0.4.2s — SOAP fault recovery candidate (not released)
+
+- Preserve action-specific error codes in upnp_set_error instead of replacing them with 501.
+- Validate the actual SOAP errorCode element in the navigation regression.
+- v0.4.2r native collector regression and startup readiness passed; navigation boundary fault blocked further acceptance.
+
 ## v0.4.2r — recovery candidate (not released)
 
 - Remove inherited 32-variable LastChange collector limit; preserve existing event exclusions and transaction behavior.

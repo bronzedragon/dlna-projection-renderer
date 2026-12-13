@@ -14,7 +14,8 @@ Status as of 2026-12-13. This is a development plan, not a release announcement.
 | v0.4.1a | NO_MEDIA_PRESENT vs STOPPED lifecycle | Accepted/deployed |
 | v0.4.1b | Initial reliability investigation | Reproduction tests passed; no corrective patch; original fault open |
 | v0.4.2 | Indexed navigation, retained history, non-destructive lookup | ARM64 compiled; first deployment blocked by LastChange assertion |
-| v0.4.2r | Recovery candidate: LastChange capacity and readiness regression | Implemented; native/live validation pending |
+| v0.4.2r | Recovery candidate: LastChange capacity and readiness regression | Native collector test and startup passed; navigation fault found |
+| v0.4.2s | Preserve action-specific SOAP error codes | Correction implemented; native/live acceptance pending |
 | v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Planned |
 | v0.4.2b | Current media reporting and state synchronization | Planned |
 | v0.4.3 | Repeat all | Planned |
