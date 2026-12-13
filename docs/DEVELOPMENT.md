@@ -1,4 +1,4 @@
-# Development operations (DEV-04a)
+# Development operations
 
 These scripts target the existing versioned Raspberry Pi bench service. They are not a general installer or OS-image builder. Run from a normal operator shell, not as root. Review the scripts before authorizing privileged commands. No change to the rendering engine or historical patches.
 
@@ -39,6 +39,10 @@ Set RENDERER_URL and three distinct MEDIA_URL_A/B/C values in a local shell or a
 
 This is the existing state-changing navigation suite, gated on local idle status. It is not a full EOS or visual acceptance test. Record remaining checks in ACCEPTANCE.md and keep raw failures local. Restore normal automatic restart policy only after crash-diagnostic testing is complete.
 
-## Pending
+## Engine-only Debian package (DEV-04b)
 
-DEV-04b has a guarded package builder and an import assignment in [PACKAGING.md](PACKAGING.md). Adapted Debian source is still pending import from the original local 0.3-1 tree. Run no package installation or service activation. All new scripts require native shell validation; live deployment is unverified.
+    BUILD_JOBS=2 scripts/package.sh v0.4.2
+
+Use a clean commit with the build dependencies in `debian/control`, dpkg-dev and Python 3. See [packaging](PACKAGING.md) for provenance, paths and validation. The package builds under `build/packages/` and leaves the versioned bench executable under `/opt` and its service configuration untouched. The bench deploy and rollback scripts apply only to versioned builds.
+
+All eight shell scripts passed individual `bash -n` checks on ARM64. The isolated bench build passed at `a84cf73`, including Python compilation and navigation SCPD checks. Live service operations and playback remain unverified.

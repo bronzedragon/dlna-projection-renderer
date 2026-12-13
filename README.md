@@ -18,7 +18,7 @@ make check
 
 The executable is `src/gmediarender`. The build does not install it. Check dependencies first because configure can silently omit GStreamer. See the [migration report](docs/MIGRATION.md) for the exact ARM64 build flags and patch history.
 
-For guarded, commit-specific builds and operator-authorized deployment/rollback, see [development operations](docs/DEVELOPMENT.md). The bench lifecycle scripts are pending native validation.
+For guarded, commit-specific builds and operator-authorized deployment/rollback, see [development operations](docs/DEVELOPMENT.md). The [engine-only Debian package](docs/PACKAGING.md) uses private paths under `/usr` and leaves the versioned `/opt` deployment and service untouched. Live lifecycle validation is pending.
 
 ## Local configuration and manual testing
 

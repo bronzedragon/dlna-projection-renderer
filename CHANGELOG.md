@@ -2,6 +2,7 @@
 
 ## v0.4.2 — compiled on ARM64, pending acceptance
 
+- DEV-04b adapts Debian 0.3-1 packaging for a private engine-only package without service integration.
 - Patch 0006 adds indexed Next and Previous navigation, playlist position reporting and retained history. Stop preserves the collection. Unloading clears it.
 - DEV-02c imports the patched source, build inputs and history, restores upstream licensing and makes SOAP test settings configurable.
 
