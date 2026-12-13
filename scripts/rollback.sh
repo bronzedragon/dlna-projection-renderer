@@ -5,6 +5,7 @@ as_operator
 [[ $# -eq 2 || "$3" == --failed-service ]] || die "Unknown option"
 version="$1"; version_ok "$version"
 lock_lifecycle
+: "${RENDERER_URL:?Set RENDERER_URL to the local renderer HTTP base URL}"
 backup="$CONF.before-$version.bak"
 [[ -f "$backup" ]] || die "No matching deployment backup"
 [[ "$(configured_version "$CONF")" == "$version" ]] || die "Configured version differs from rollback request"
@@ -36,5 +37,5 @@ sudo systemctl daemon-reload
 sudo systemd-analyze verify /etc/systemd/system/projection-renderer.service
 sudo systemctl restart "$SERVICE"
 systemctl is-active --quiet "$SERVICE"
-[[ "$(running_exe)" == "$BIN_DIR/gmediarender-$old" ]] || die "Unexpected running executable"
+wait_ready "$BIN_DIR/gmediarender-$old"
 printf 'PASS: rolled back to %s; prior binaries and backups retained\n' "$old"

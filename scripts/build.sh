@@ -28,6 +28,7 @@ git -C "$ROOT" archive "$commit" | tar -x -C "$out/source"
     grep -Eq '^#define HAVE_LIBUPNP([[:space:]]|$)' config.h || die "libupnp not enabled"
     make -j"$jobs"
     make check
+    bash tests/test-last-change.sh
     python3 -m compileall -q tests
     test -x src/gmediarender
     src/gmediarender --dump-transport-scpd > "$out/transport.xml"

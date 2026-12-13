@@ -1,5 +1,12 @@
 # Projection renderer changes
 
+## v0.4.2r — recovery candidate (not released)
+
+- Remove inherited 32-variable LastChange collector limit; preserve existing event exclusions and transaction behavior.
+- Add offline regression for 70 state variables, high-index ignores and batched notifications.
+- Require stable service identity and consecutive SOAP responses after deployment or rollback.
+- Native build and hardware acceptance pending. The unrelated intermittent SIGSEGV remains open.
+
 ## v0.4.2 — compiled on ARM64, pending acceptance
 
 - DEV-04b adapts Debian 0.3-1 packaging for a private engine-only package without service integration.

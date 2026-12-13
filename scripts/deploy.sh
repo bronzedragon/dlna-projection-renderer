@@ -48,6 +48,5 @@ if ! sudo systemd-analyze verify /etc/systemd/system/projection-renderer.service
 fi
 printf 'Restarting renderer. On failure retain diagnostics; rollback: scripts/rollback.sh %s --execute\n' "$version"
 sudo systemctl restart "$SERVICE"
-systemctl is-active --quiet "$SERVICE" || die "Service not active; inspect before rollback"
-[[ "$(running_exe)" == "$target" ]] || die "Unexpected running executable; inspect before rollback"
+wait_ready "$target"
 printf 'PASS: deployed %s; hardware acceptance remains pending\n' "$version"

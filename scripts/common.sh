@@ -60,3 +60,33 @@ lock_lifecycle() {
     exec 9>"$ROOT/local/lifecycle.lock"
     flock -n 9 || die "Another lifecycle command is running"
 }
+
+# Verify stable service identity and multiple successful idle SOAP responses.
+# Preserve a failed process's diagnostics; do not restart it here.
+wait_ready() {
+    local expected="$1" identity snapshot reply good=0
+    identity="$(systemctl show "$SERVICE" -p MainPID -p InvocationID -p NRestarts)"
+    [[ "$(running_exe)" == "$expected" ]] || die "Unexpected startup executable"
+    for ((attempt=1; attempt<=10; attempt++)); do
+        systemctl is-active --quiet "$SERVICE" || die "Service terminated during readiness verification"
+        snapshot="$(systemctl show "$SERVICE" -p MainPID -p InvocationID -p NRestarts)"
+        [[ "$snapshot" == "$identity" ]] || die "Service identity changed during startup"
+        if reply="$(timeout 4s python3 "$ROOT/tests/avtransport.py" GetTransportInfo 2>/dev/null)" &&
+           grep -Fxq '  CurrentTransportState: NO_MEDIA_PRESENT' <<<"$reply" &&
+           grep -Fxq '  CurrentTransportStatus: OK' <<<"$reply"; then
+            good=$((good + 1))
+        else
+            good=0
+        fi
+        if (( good >= 5 )); then
+            systemctl is-active --quiet "$SERVICE" || die "Service terminated during readiness verification"
+            [[ "$(systemctl show "$SERVICE" -p MainPID -p InvocationID -p NRestarts)" == "$identity" ]] ||
+                die "Service identity changed during readiness verification"
+            [[ "$(running_exe)" == "$expected" ]] || die "Unexpected running executable"
+            printf 'PASS: stable service identity and five consecutive idle SOAP probes\n'
+            return 0
+        fi
+        sleep 2
+    done
+    die "Readiness verification timed out; inspect service and core diagnostics"
+}

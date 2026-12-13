@@ -234,7 +234,8 @@ char *UPnPLastChangeBuilder_to_xml(upnp_last_change_builder_t *builder) {
 struct upnp_last_change_collector {
 	variable_container_t *variable_container;
 	int last_change_variable_num;      // the variable we manipulate.
-	uint32_t not_eventable_variables;  // variables not to event on.
+	unsigned char *not_eventable_variables; // one flag per state variable
+	int variable_count;
 	struct upnp_device *upnp_device;
 	const char *service_id;
 	int open_transactions;
@@ -256,7 +257,10 @@ UPnPLastChangeCollector_new(variable_container_t *variable_container,
 		malloc(sizeof(upnp_last_change_collector_t));
 	result->variable_container = variable_container;
 	result->last_change_variable_num = -1;
-	result->not_eventable_variables = 0;
+	result->variable_count = VariableContainer_get_num_vars(variable_container);
+	result->not_eventable_variables = calloc((size_t)result->variable_count,
+	                                         sizeof(*result->not_eventable_variables));
+	if (!result->not_eventable_variables) abort();
 	result->upnp_device = upnp_device;
 	result->service_id = service_id;
 	result->open_transactions = 0;
@@ -266,8 +270,7 @@ UPnPLastChangeCollector_new(variable_container_t *variable_container,
 	// current state. This might help devices that silently re-connect
 	// without proper registration.
 	// Also determine, which variable is actually the "LastChange" one.
-	const int var_count = VariableContainer_get_num_vars(variable_container);
-	assert(var_count < 32);  // otherwise widen not_eventable_variables
+	const int var_count = result->variable_count;
 	for (int i = 0; i < var_count; ++i) {
 		const char *name;
 		const char *value = VariableContainer_get(variable_container,
@@ -296,7 +299,9 @@ UPnPLastChangeCollector_new(variable_container_t *variable_container,
 
 void UPnPLastChangeCollector_add_ignore(upnp_last_change_collector_t *object,
 					int variable_num) {
-	object->not_eventable_variables |= (1 << variable_num);
+	assert(variable_num >= 0 && variable_num < object->variable_count);
+	if (variable_num < 0 || variable_num >= object->variable_count) return;
+	object->not_eventable_variables[variable_num] = 1;
 }
 
 void UPnPLastChangeCollector_start(upnp_last_change_collector_t *object) {
@@ -354,7 +359,9 @@ static void UPnPLastChangeCollector_callback(void *userdata,
 	upnp_last_change_collector_t *object =
 		(upnp_last_change_collector_t*) userdata;
 
-	if (object->not_eventable_variables & (1 << var_num)) {
+	assert(var_num >= 0 && var_num < object->variable_count);
+	if (var_num < 0 || var_num >= object->variable_count ||
+	    object->not_eventable_variables[var_num]) {
 		return;  // ignore changes on non-eventable variables.
 	}
 	UPnPLastChangeBuilder_add(object->builder, var_name, new_value);
