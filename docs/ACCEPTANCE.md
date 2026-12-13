@@ -1,0 +1,26 @@
+# Acceptance and regression gates
+
+Compilation is not hardware acceptance. Record source commit, binary checksum, target OS/board, GStreamer version, test commands, pass/fail/pending, sanitized diagnostics, and operator visual observations. Never publish private addresses, media URLs or raw dumps.
+
+## v0.4.2 immediate gate
+
+1. Preserve the accepted v0.4.1a executable and configuration. Verify the candidate advertises Next, Previous and X_GetPlaylistPosition in its AVTransport SCPD (inspect supported executable options first).
+2. Obtain operator authorization; ensure renderer idle, competing automations disabled and rollback available. Deploy versioned v0.4.2 without replacing the system package. Verify effective executable, service health and process identity.
+3. Configure the documented RENDERER_URL and MEDIA_URL_A/B/C locally. Run tests/test-v0.4.2-navigation.py on the authorized device. Record results. The test changes playback and clears the playlist.
+4. Verify separate natural EOS regression over three distinct videos, repeat-one for multiple cycles followed by normal advancement, standard next-slot arbitration and navigation close to EOS. Include stop/resume and pause/resume.
+5. Verify metadata and URI updates, independent standard slot, queue/history counts, boundary faults and action availability. Ensure terminal EOS/unload produces NO_MEDIA_PRESENT and empty values; Stop retains selection and queue.
+6. Confirm process identity stays constant and no unexpected restarts, deadlocks or crashes occur. Capture failure diagnostics before restart.
+7. Operator confirms stationary paused frame, black Stop/idle, continuous HDMI, no unacceptable video artifacts and visible transitions. A reported command acceptance latency is not visual transition duration.
+8. Test reboot persistence separately after restoring the intended normal service restart policy. Recheck display, discovery and playback. Keep any temporary core-dump override documented; do not leave Restart=no as the production default.
+
+## Baseline evidence
+
+v0.4.1a passed bench three-item EOS, Stop/resume, native repeat-one, standard-next arbitration, metadata and pause/resume testing. A prior SIGSEGV was observed after a transition; subsequent runs did not reproduce it. No fix or backtrace established. v0.4.2 has native ARM64 build and migration equivalence evidence, but hardware acceptance remains pending.
+
+## Future automation
+
+Separate offline tests (no device side effects) from explicitly authorized live SOAP tests and manual physical checks. Use configurable fixtures, bounded timeouts and clear failure exits. Do not run live tests automatically on public CI or install/deploy during builds. Exercise error paths, concurrent commands, stale callbacks and memory safety with suitable harnesses. For transition milestones add frame continuity, audio/timing, decoder resource use and cancellation tests on each target.
+
+## Release policy
+
+A candidate may be committed to develop before hardware acceptance. Promote accepted milestones only after evidence and rollback review. Keep known failures visible in docs/KNOWN_ISSUES.md. Do not label untested hardware or unimplemented features as supported.
