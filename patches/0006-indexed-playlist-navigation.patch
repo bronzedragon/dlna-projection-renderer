@@ -1,0 +1,626 @@
+--- a/src/upnp_transport.c
++++ b/src/upnp_transport.c
+@@ -73,8 +73,8 @@
+ 	TRANSPORT_CMD_SETNEXTAVTRANSPORTURI,
+ 
+ 	// Not implemented
+-	//TRANSPORT_CMD_NEXT,
+-	//TRANSPORT_CMD_PREVIOUS,
++	TRANSPORT_CMD_NEXT,
++	TRANSPORT_CMD_PREVIOUS,
+ 	TRANSPORT_CMD_SETPLAYMODE,
+ 	//TRANSPORT_CMD_RECORD,
+ 	//TRANSPORT_CMD_SETRECORDQUALITYMODE,
+@@ -82,6 +82,7 @@
+     TRANSPORT_CMD_X_APPEND_PLAYLIST_URI,
+     TRANSPORT_CMD_X_CLEAR_PLAYLIST,
+     TRANSPORT_CMD_X_GET_PLAYLIST_INFO,
++    TRANSPORT_CMD_X_GET_PLAYLIST_POSITION,
+ 	TRANSPORT_CMD_COUNT
+ };
+ 
+@@ -260,6 +261,8 @@
+ 	TRANSPORT_VAR_TRANSPORT_STATE,
+ 	TRANSPORT_VAR_POS_REC_QUAL_MODE,
+     TRANSPORT_VAR_X_PENDING_COUNT,
++    TRANSPORT_VAR_X_PLAYLIST_POSITION,
++    TRANSPORT_VAR_X_PLAYLIST_LENGTH,
+ 	TRANSPORT_VAR_COUNT
+ } transport_variable_t;
+ 
+@@ -351,14 +354,15 @@
+         { "Target", PARAM_DIR_IN, TRANSPORT_VAR_AAT_SEEK_TARGET },
+ 	{ NULL }
+ };
+-//static struct argument arguments_next[] = {
+-//        { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
+-//	{ NULL }
+-//};
+-//static struct argument arguments_previous[] = {
+-//        { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
+-//	{ NULL }
+-//};
++static struct argument arguments_next[] = {
++    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
++    { NULL }
++};
++static struct argument arguments_previous[] = {
++    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
++    { NULL }
++};
++
+ static struct argument arguments_setplaymode[] = {
+     { "InstanceID", PARAM_DIR_IN,
+       TRANSPORT_VAR_AAT_INSTANCE_ID },
+@@ -394,6 +398,13 @@
+ static struct argument arguments_x_get_playlist_info[] = {
+     { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
+     { "PendingCount", PARAM_DIR_OUT, TRANSPORT_VAR_X_PENDING_COUNT },
++    { NULL }
++};
++
++static struct argument arguments_x_get_playlist_position[] = {
++    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
++    { "Position", PARAM_DIR_OUT, TRANSPORT_VAR_X_PLAYLIST_POSITION },
++    { "TotalCount", PARAM_DIR_OUT, TRANSPORT_VAR_X_PLAYLIST_LENGTH },
+     { NULL }
+ };
+ 
+@@ -413,13 +424,14 @@
+ 	[TRANSPORT_CMD_SETNEXTAVTRANSPORTURI] =     arguments_setnextavtransporturi,
+ 
+ 	//[TRANSPORT_CMD_RECORD] =                    arguments_record,
+-	//[TRANSPORT_CMD_NEXT] =                      arguments_next,
+-	//[TRANSPORT_CMD_PREVIOUS] =                  arguments_previous,
++	[TRANSPORT_CMD_NEXT] =                      arguments_next,
++	[TRANSPORT_CMD_PREVIOUS] =                  arguments_previous,
+ 	[TRANSPORT_CMD_SETPLAYMODE] = arguments_setplaymode,
+ 	//[TRANSPORT_CMD_SETRECORDQUALITYMODE] =      arguments_setrecordqualitymode,
+     [TRANSPORT_CMD_X_APPEND_PLAYLIST_URI] = arguments_x_append_playlist_uri,
+     [TRANSPORT_CMD_X_CLEAR_PLAYLIST] = arguments_x_clear_playlist,
+     [TRANSPORT_CMD_X_GET_PLAYLIST_INFO] = arguments_x_get_playlist_info,
++    [TRANSPORT_CMD_X_GET_PLAYLIST_POSITION] = arguments_x_get_playlist_position,
+ 	[TRANSPORT_CMD_COUNT] =	NULL
+ };
+ 
+@@ -494,9 +506,10 @@
+ 	return VariableContainer_get(state_variables_, varnum, NULL);
+ }
+ 
+-/* All playlist mutations occur under service_lock(). The explicitly
+- * queued standard NextURI remains a separate, replaceable slot. */
+-#define PROJECTION_MAX_PENDING 255
++/* All playlist access occurs under service_lock(). Entries are owned by
++ * the session, including previously played entries. Standard NextURI is
++ * a separate replaceable slot until selected; reserve capacity for it. */
++#define PROJECTION_MAX_ENTRIES 256
+ #define PROJECTION_MAX_URI_BYTES 4096
+ #define PROJECTION_MAX_META_BYTES 65536
+ 
+@@ -505,31 +518,117 @@
+     char *meta;
+ };
+ 
+-static GQueue projection_pending_ = G_QUEUE_INIT;
++static struct projection_playlist_entry projection_entries_[PROJECTION_MAX_ENTRIES];
++static unsigned projection_length_;
++static unsigned projection_index_; /* zero-based; valid only when length > 0 */
++
++static void projection_refresh_actions(void);
++
++static unsigned projection_pending_count(void) {
++    return projection_length_ ? projection_length_ - projection_index_ - 1 : 0;
++}
++
++static int projection_has_standard_next(void) {
++    return *get_var(TRANSPORT_VAR_NEXT_AV_URI) != '\0';
++}
++
++static void projection_update_counts(void) {
++    char count[24];
++    g_snprintf(count, sizeof(count), "%u", projection_pending_count());
++    replace_var(TRANSPORT_VAR_X_PENDING_COUNT, count);
++    g_snprintf(count, sizeof(count), "%u", projection_length_ ? projection_index_ + 1 : 0);
++    replace_var(TRANSPORT_VAR_X_PLAYLIST_POSITION, count);
++    g_snprintf(count, sizeof(count), "%u", projection_length_);
++    replace_var(TRANSPORT_VAR_X_PLAYLIST_LENGTH, count);
++    projection_refresh_actions();
++}
+ 
+ static void projection_free_entry(struct projection_playlist_entry *entry) {
+     g_free(entry->uri);
+     g_free(entry->meta);
+-    g_free(entry);
+-}
+-
+-static void projection_update_pending_count(void) {
+-    char count[24];
+-    g_snprintf(count, sizeof(count), "%u", g_queue_get_length(&projection_pending_));
+-    replace_var(TRANSPORT_VAR_X_PENDING_COUNT, count);
+-}
+-
++    entry->uri = NULL;
++    entry->meta = NULL;
++}
++
++static void projection_append_entry(const char *uri, const char *meta) {
++    assert(projection_length_ < PROJECTION_MAX_ENTRIES);
++    struct projection_playlist_entry *entry = &projection_entries_[projection_length_++];
++    entry->uri = g_strdup(uri);
++    entry->meta = g_strdup(meta);
++}
++
++/* X_ClearPlaylist clears forward entries only; history/current and the
++ * independent standard NextURI slot remain available. */
+ static void projection_clear_playlist(void) {
+-    struct projection_playlist_entry *entry;
+-    while ((entry = g_queue_pop_head(&projection_pending_)) != NULL)
+-        projection_free_entry(entry);
+-    projection_update_pending_count();
+-}
+-
+-static void projection_clear_all_pending(void) {
+-    projection_clear_playlist();
++    while (projection_pending_count())
++        projection_free_entry(&projection_entries_[--projection_length_]);
++    projection_update_counts();
++}
++
++static void projection_clear_session(void) {
++    while (projection_length_)
++        projection_free_entry(&projection_entries_[--projection_length_]);
++    projection_index_ = 0;
+     replace_var(TRANSPORT_VAR_NEXT_AV_URI, "");
+     replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, "");
++    projection_update_counts();
++}
++
++/* Non-destructive lookup: borrowed pointers valid only under service_lock.
++ * A future preloader must copy the URI/meta and validate the selection at
++ * commit time. Neither this lookup nor repeat-one consumes an entry. */
++struct projection_selection {
++    const char *uri;
++    const char *meta;
++    unsigned index;
++    int standard_slot;
++};
++
++static int projection_peek_next(struct projection_selection *selection) {
++    if (!projection_length_) return 0;
++    if (projection_has_standard_next()) {
++        *selection = (struct projection_selection) {
++            get_var(TRANSPORT_VAR_NEXT_AV_URI),
++            get_var(TRANSPORT_VAR_NEXT_AV_URI_META), projection_index_ + 1, 1
++        };
++        return 1;
++    }
++    if (!projection_pending_count()) return 0;
++    unsigned index = projection_index_ + 1;
++    *selection = (struct projection_selection) {
++        projection_entries_[index].uri, projection_entries_[index].meta, index, 0
++    };
++    return 1;
++}
++
++static int projection_peek_previous(struct projection_selection *selection) {
++    if (!projection_length_ || !projection_index_) return 0;
++    unsigned index = projection_index_ - 1;
++    *selection = (struct projection_selection) {
++        projection_entries_[index].uri, projection_entries_[index].meta, index, 0
++    };
++    return 1;
++}
++
++/* Called after output_stop succeeds. A consumed standard slot is inserted
++ * into the session, so Previous and Next can revisit it like any other item. */
++static void projection_commit_selection(const struct projection_selection *selection) {
++    if (selection->standard_slot) {
++        assert(projection_length_ < PROJECTION_MAX_ENTRIES);
++        assert(selection->index == projection_index_ + 1);
++        unsigned index = selection->index;
++        char *uri = g_strdup(selection->uri);
++        char *meta = g_strdup(selection->meta);
++        memmove(&projection_entries_[index + 1], &projection_entries_[index],
++                (projection_length_ - index) * sizeof(projection_entries_[0]));
++        projection_entries_[index].uri = uri;
++        projection_entries_[index].meta = meta;
++        ++projection_length_;
++        replace_var(TRANSPORT_VAR_NEXT_AV_URI, "");
++        replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, "");
++    }
++    projection_index_ = selection->index;
++    projection_update_counts();
+ }
+ 
+ static int projection_validate_instance(struct action_event *event) {
+@@ -574,17 +673,14 @@
+         upnp_set_error(event, UPNP_TRANSPORT_E_TRANSITION_NA,
+                        "Set first URI while stopped before loading playlist");
+         rc = -1;
+-    } else if (g_queue_get_length(&projection_pending_) >= PROJECTION_MAX_PENDING) {
++    } else if (projection_length_ + projection_has_standard_next() >= PROJECTION_MAX_ENTRIES) {
+         upnp_set_error(event, UPNP_TRANSPORT_E_TRANSITION_NA, "Playlist capacity exceeded");
+         rc = -1;
+     } else {
+-        struct projection_playlist_entry *entry = g_new0(struct projection_playlist_entry, 1);
+-        entry->uri = g_strdup(uri);
+-        entry->meta = g_strdup(meta);
+-        g_queue_push_tail(&projection_pending_, entry);
+-        projection_update_pending_count();
++        projection_append_entry(uri, meta);
++        projection_update_counts();
+         Log_info("transport", "PLAYLIST: Appended; pending=%u",
+-                 g_queue_get_length(&projection_pending_));
++                 projection_pending_count());
+     }
+     service_unlock();
+     return rc;
+@@ -604,6 +700,13 @@
+     if (!projection_validate_instance(event))
+         return -1;
+     upnp_append_variable(event, TRANSPORT_VAR_X_PENDING_COUNT, "PendingCount");
++    return 0;
++}
++
++static int x_get_playlist_position(struct action_event *event) {
++    if (!projection_validate_instance(event)) return -1;
++    upnp_append_variable(event, TRANSPORT_VAR_X_PLAYLIST_POSITION, "Position");
++    upnp_append_variable(event, TRANSPORT_VAR_X_PLAYLIST_LENGTH, "TotalCount");
+     return 0;
+ }
+ 
+@@ -635,13 +738,9 @@
+ 	replace_var(TRANSPORT_VAR_CUR_TRACK_META, meta);
+ }
+ 
+-static void change_transport_state(enum transport_state new_state) {
+-	transport_state_ = new_state;
+-	assert(new_state >= TRANSPORT_STOPPED
+-	       && new_state <= TRANSPORT_NO_MEDIA_PRESENT);
+-	replace_var(TRANSPORT_VAR_TRANSPORT_STATE, transport_states[new_state]);
++static void projection_refresh_actions(void) {
+ 	const char *available_actions = NULL;
+-	switch (new_state) {
++	switch (transport_state_) {
+ 	case TRANSPORT_STOPPED:
+ 		available_actions = "PLAY";
+ 		break;
+@@ -660,10 +759,24 @@
+ 		// We should not switch to this state.
+ 		break;
+ 	}
+-	if (available_actions) {
+-		replace_var(TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS,
+-			    available_actions);
+-	}
++    if (available_actions) {
++        char actions[96];
++        struct projection_selection unused;
++        int loaded = transport_state_ == TRANSPORT_STOPPED ||
++                     transport_state_ == TRANSPORT_PLAYING ||
++                     transport_state_ == TRANSPORT_PAUSED_PLAYBACK;
++        g_snprintf(actions, sizeof(actions), "%s%s%s", available_actions,
++                   loaded && projection_peek_next(&unused) ? ",NEXT" : "",
++                   loaded && projection_peek_previous(&unused) ? ",PREVIOUS" : "");
++        replace_var(TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS, actions);
++    }
++}
++
++static void change_transport_state(enum transport_state new_state) {
++    assert(new_state >= TRANSPORT_STOPPED && new_state <= TRANSPORT_NO_MEDIA_PRESENT);
++    transport_state_ = new_state;
++    replace_var(TRANSPORT_VAR_TRANSPORT_STATE, transport_states[new_state]);
++    projection_refresh_actions();
+ }
+ 
+ /* Called with the transport mutex held and output already stopped. */
+@@ -674,7 +787,7 @@
+ }
+ 
+ static void projection_unload_media(void) {
+-    projection_clear_all_pending();
++    projection_clear_session();
+     output_set_uri("", NULL);
+     replace_transport_uri_and_meta("", "");
+     replace_current_uri_and_meta("", "");
+@@ -708,8 +821,9 @@
+     if (!projection_validate_instance(event)) return -1;
+     const char *uri = upnp_get_string(event, "CurrentURI");
+     const char *meta = upnp_get_string(event, "CurrentURIMetaData");
+-    if (!uri || !meta) {
+-        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Missing URI or metadata");
++    if (!uri || !meta || strlen(uri) > PROJECTION_MAX_URI_BYTES ||
++        strlen(meta) > PROJECTION_MAX_META_BYTES) {
++        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Invalid URI or metadata");
+         return -1;
+     }
+     service_lock();
+@@ -723,7 +837,9 @@
+     if (!*uri) {
+         projection_unload_media();
+     } else {
+-        projection_clear_all_pending();
++        projection_clear_session();
++        projection_append_entry(uri, meta);
++        projection_update_counts();
+         int needs_meta = replace_transport_uri_and_meta(uri, meta);
+         replace_current_uri_and_meta(uri, meta);
+         projection_reset_times();
+@@ -739,8 +855,9 @@
+     if (!projection_validate_instance(event)) return -1;
+     const char *uri = upnp_get_string(event, "NextURI");
+     const char *meta = upnp_get_string(event, "NextURIMetaData");
+-    if (!uri || !meta) {
+-        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Missing next URI or metadata");
++    if (!uri || !meta || strlen(uri) > PROJECTION_MAX_URI_BYTES ||
++        strlen(meta) > PROJECTION_MAX_META_BYTES) {
++        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Invalid next URI or metadata");
+         return -1;
+     }
+     service_lock();
+@@ -749,8 +866,14 @@
+         service_unlock();
+         return -1;
+     }
++    if (*uri && projection_length_ >= PROJECTION_MAX_ENTRIES) {
++        upnp_set_error(event, UPNP_TRANSPORT_E_TRANSITION_NA, "Playlist capacity exceeded");
++        service_unlock();
++        return -1;
++    }
+     replace_var(TRANSPORT_VAR_NEXT_AV_URI, uri);
+     replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, *uri ? meta : "");
++    projection_refresh_actions();
+     service_unlock();
+     return 0;
+ }
+@@ -945,82 +1068,55 @@
+     return 0;
+ }
+ 
++static void inform_play_transition_from_output(enum PlayFeedback fb);
++
++/* Common selection path for EOS and explicit navigation. Keep the existing
++ * READY -> URI -> PLAYING pipeline lifecycle. Paused/stopped navigation
++ * selects a new item without automatically playing it. */
++static int projection_select_media(const struct projection_selection *selection,
++                                   int start_playing) {
++    if (output_stop() != 0) return -1;
++    projection_commit_selection(selection);
++    struct projection_playlist_entry *entry = &projection_entries_[projection_index_];
++    output_set_uri(entry->uri, NULL);
++    replace_transport_uri_and_meta(entry->uri, entry->meta);
++    replace_current_uri_and_meta(entry->uri, entry->meta);
++    projection_reset_times();
++    if (start_playing) {
++        if (output_play(&inform_play_transition_from_output) != 0) {
++            if (output_stop() == 0) change_transport_state(TRANSPORT_STOPPED);
++            else Log_error("transport", "NAVIGATION: Unable to release failed output");
++            return -1;
++        }
++        change_transport_state(TRANSPORT_PLAYING);
++    } else {
++        change_transport_state(TRANSPORT_STOPPED);
++    }
++    Log_info("transport", "PLAYLIST: Selected; position=%u total=%u pending=%u",
++             projection_index_ + 1, projection_length_, projection_pending_count());
++    return 0;
++}
++
+ static void inform_play_transition_from_output(enum PlayFeedback fb) {
+ 	service_lock();
+ 	switch (fb) {
+ 	case PLAY_END_OF_STREAM: {
+-        if (transport_state_ == TRANSPORT_STOPPED ||
+-            transport_state_ == TRANSPORT_NO_MEDIA_PRESENT) {
+-            break;
+-        }
+-
+-        /* Standard NextURI takes priority. Internal playlist entries
+-         * advance in NORMAL mode; REPEAT_ONE holds the current track. */
+-        if (transport_state_ == TRANSPORT_PLAYING &&
+-            (strlen(get_var(TRANSPORT_VAR_NEXT_AV_URI)) > 0 ||
+-             (!g_queue_is_empty(&projection_pending_) &&
+-              strcmp(get_var(TRANSPORT_VAR_CUR_PLAY_MODE), "REPEAT_ONE") != 0))) {
+-
+-            char *next_uri;
+-            char *next_meta;
+-            if (strlen(get_var(TRANSPORT_VAR_NEXT_AV_URI)) > 0) {
+-                next_uri = g_strdup(get_var(TRANSPORT_VAR_NEXT_AV_URI));
+-                next_meta = g_strdup(get_var(TRANSPORT_VAR_NEXT_AV_URI_META));
++        /* A late EOS while paused, stopped or idle must not advance. */
++        if (transport_state_ != TRANSPORT_PLAYING) break;
++
++        /* Standard NextURI takes priority; repeat-one holds internal entries. */
++        struct projection_selection next_selection;
++        if (projection_peek_next(&next_selection) &&
++            (next_selection.standard_slot ||
++             strcmp(get_var(TRANSPORT_VAR_CUR_PLAY_MODE), "REPEAT_ONE") != 0)) {
++            Log_info("transport", "QUEUE: Advancing to %s", next_selection.uri);
++            if (projection_select_media(&next_selection, 1) == 0) {
++                Log_info("transport", "QUEUE: Next track accepted");
+             } else {
+-                struct projection_playlist_entry *entry = g_queue_pop_head(&projection_pending_);
+-                next_uri = entry->uri;
+-                next_meta = entry->meta;
+-                g_free(entry);
+-                projection_update_pending_count();
+-                Log_info("transport", "PLAYLIST: Advancing; pending=%u",
+-                         g_queue_get_length(&projection_pending_));
++                Log_error("transport", "QUEUE: Next track failed");
++                if (output_stop() == 0) projection_unload_media();
++                else Log_error("transport", "QUEUE: Unable to release output");
+             }
+-
+-            Log_info("transport",
+-                     "QUEUE: Advancing to %s", next_uri);
+-
+-            replace_var(TRANSPORT_VAR_NEXT_AV_URI, "");
+-            replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, "");
+-
+-            int started = 0;
+-
+-            if (output_stop() == 0) {
+-                output_set_uri(next_uri, NULL);
+-
+-                if (output_play(
+-                        &inform_play_transition_from_output
+-                    ) == 0) {
+-
+-                    replace_transport_uri_and_meta(
+-                        next_uri, next_meta);
+-
+-                    replace_current_uri_and_meta(
+-                        next_uri, next_meta);
+-
+-                    projection_reset_times();
+-
+-                    started = 1;
+-                }
+-            }
+-
+-            g_free(next_uri);
+-            g_free(next_meta);
+-
+-            if (started) {
+-                Log_info("transport",
+-                         "QUEUE: Next track accepted");
+-                break;
+-            }
+-
+-            Log_error("transport",
+-                      "QUEUE: Next track failed");
+-
+-            if (output_stop() == 0) {
+-                projection_unload_media();
+-            } else {
+-                Log_error("transport", "QUEUE: Unable to release output");
+-            }
+-
+             break;
+         }
+ 
+@@ -1080,18 +1176,77 @@
+         }
+         break;
+ 
+-	case PLAY_STARTED_NEXT_STREAM: {
+-		const char *av_uri = get_var(TRANSPORT_VAR_NEXT_AV_URI);
+-		const char *av_meta = get_var(TRANSPORT_VAR_NEXT_AV_URI_META);
+-		replace_transport_uri_and_meta(av_uri, av_meta);
+-		replace_current_uri_and_meta(av_uri, av_meta);
+-		replace_var(TRANSPORT_VAR_NEXT_AV_URI, "");
+-		replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, "");
+-		break;
+-	}
++    case PLAY_STARTED_NEXT_STREAM:
++        /* The streaming-thread about-to-finish path was removed in v0.4.0a. */
++        Log_error("transport", "Ignoring obsolete next-stream callback");
++        break;
++
+ 	}
+ 	service_unlock();
+ }
++
++/* Run manual navigation on the same main context as GStreamer EOS handling.
++ * No service mutex is held while the SOAP worker waits. A queued EOS may
++ * finish first; selection is evaluated when this request actually executes. */
++struct projection_navigation_request {
++    struct action_event *event;
++    int forward;
++    GMutex mutex;
++    GCond cond;
++    gboolean done;
++    int result;
++};
++
++static int projection_navigate_locked(struct action_event *event, int forward) {
++    struct projection_selection selection;
++    if ((transport_state_ != TRANSPORT_PLAYING &&
++         transport_state_ != TRANSPORT_PAUSED_PLAYBACK &&
++         transport_state_ != TRANSPORT_STOPPED) ||
++        !(forward ? projection_peek_next(&selection) : projection_peek_previous(&selection))) {
++        upnp_set_error(event, UPNP_TRANSPORT_E_TRANSITION_NA,
++                       "No %s media available", forward ? "next" : "previous");
++        return -1;
++    }
++    int start_playing = transport_state_ == TRANSPORT_PLAYING;
++    if (projection_select_media(&selection, start_playing) != 0) {
++        upnp_set_error(event, 501, "Unable to select media");
++        return -1;
++    }
++    return 0;
++}
++
++static gboolean projection_navigation_dispatch(gpointer data) {
++    struct projection_navigation_request *request = data;
++    service_lock();
++    int result = projection_navigate_locked(request->event, request->forward);
++    service_unlock();
++    g_mutex_lock(&request->mutex);
++    request->result = result;
++    request->done = TRUE;
++    g_cond_signal(&request->cond);
++    g_mutex_unlock(&request->mutex);
++    return G_SOURCE_REMOVE;
++}
++
++static int projection_navigate(struct action_event *event, int forward) {
++    if (!projection_validate_instance(event)) return -1;
++    struct projection_navigation_request request = { .event = event, .forward = forward };
++    g_mutex_init(&request.mutex);
++    g_cond_init(&request.cond);
++    /* invoke_full may execute inline: do not hold the request mutex here. */
++    g_main_context_invoke_full(NULL, G_PRIORITY_DEFAULT_IDLE,
++                               projection_navigation_dispatch, &request, NULL);
++    g_mutex_lock(&request.mutex);
++    while (!request.done) g_cond_wait(&request.cond, &request.mutex);
++    int result = request.result;
++    g_mutex_unlock(&request.mutex);
++    g_cond_clear(&request.cond);
++    g_mutex_clear(&request.mutex);
++    return result;
++}
++
++static int next(struct action_event *event) { return projection_navigate(event, 1); }
++static int previous(struct action_event *event) { return projection_navigate(event, 0); }
+ 
+ static int play(struct action_event *event)
+ {
+@@ -1217,14 +1372,15 @@
+ 	[TRANSPORT_CMD_SETNEXTAVTRANSPORTURI] =     {"SetNextAVTransportURI", set_next_avtransport_uri},
+ 
+ 	//[TRANSPORT_CMD_RECORD] =                    {"Record", NULL},	/* optional */
+-	//[TRANSPORT_CMD_NEXT] =                      {"Next", next},
+-	//[TRANSPORT_CMD_PREVIOUS] =                  {"Previous", previous},
++	[TRANSPORT_CMD_NEXT] =                      {"Next", next},
++	[TRANSPORT_CMD_PREVIOUS] =                  {"Previous", previous},
+ 	[TRANSPORT_CMD_SETPLAYMODE] = {"SetPlayMode", set_play_mode},	/* optional */
+ 	//[TRANSPORT_CMD_SETRECORDQUALITYMODE] =      {"SetRecordQualityMode", NULL},	/* optional */
+ 
+     [TRANSPORT_CMD_X_APPEND_PLAYLIST_URI] = {"X_AppendPlaylistURI", x_append_playlist_uri},
+     [TRANSPORT_CMD_X_CLEAR_PLAYLIST] = {"X_ClearPlaylist", x_clear_playlist},
+     [TRANSPORT_CMD_X_GET_PLAYLIST_INFO] = {"X_GetPlaylistInfo", x_get_playlist_info},
++    [TRANSPORT_CMD_X_GET_PLAYLIST_POSITION] = {"X_GetPlaylistPosition", x_get_playlist_position},
+ 	[TRANSPORT_CMD_COUNT] =                  {NULL, NULL}
+ };
+ 
+@@ -1308,6 +1464,10 @@
+ 
+         {TRANSPORT_VAR_X_PENDING_COUNT, "X_PendingCount", "0",
+          EV_NO, DATATYPE_UI4, NULL, NULL},
++        {TRANSPORT_VAR_X_PLAYLIST_POSITION, "X_PlaylistPosition", "0",
++         EV_NO, DATATYPE_UI4, NULL, NULL},
++        {TRANSPORT_VAR_X_PLAYLIST_LENGTH, "X_PlaylistLength", "0",
++         EV_NO, DATATYPE_UI4, NULL, NULL},
+ 		{TRANSPORT_VAR_COUNT, NULL, NULL, EV_NO, DATATYPE_UNKNOWN, NULL, NULL }
+ 	};
+ 
+@@ -1329,6 +1489,8 @@
+     /* Avoid sending vendor queue count in standard LastChange events. */
+     UPnPLastChangeCollector_add_ignore(service->last_change,
+                                       TRANSPORT_VAR_X_PENDING_COUNT);
++    UPnPLastChangeCollector_add_ignore(service->last_change, TRANSPORT_VAR_X_PLAYLIST_POSITION);
++    UPnPLastChangeCollector_add_ignore(service->last_change, TRANSPORT_VAR_X_PLAYLIST_LENGTH);
+ 	// Times and counters should not be evented. We only change REL_TIME
+ 	// right now anyway (AVTransport-v1 document, 2.3.1 Event Model)
+ 	UPnPLastChangeCollector_add_ignore(service->last_change,

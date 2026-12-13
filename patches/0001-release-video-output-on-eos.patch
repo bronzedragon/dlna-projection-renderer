@@ -1,0 +1,24 @@
+--- a/src/output_gstreamer.c
++++ b/src/output_gstreamer.c
+@@ -292,8 +292,19 @@
+ 			if (play_trans_callback_) {
+ 				play_trans_callback_(PLAY_STARTED_NEXT_STREAM);
+ 			}
+-		} else if (play_trans_callback_) {
+-			play_trans_callback_(PLAY_STOPPED);
++		} else {
++			Log_info("gstreamer",
++			         "EOS: Releasing video output");
++
++			if (gst_element_set_state(player_, GST_STATE_READY)
++			    == GST_STATE_CHANGE_FAILURE) {
++				Log_error("gstreamer",
++				          "EOS: Failed to release video output");
++			}
++
++			if (play_trans_callback_) {
++				play_trans_callback_(PLAY_STOPPED);
++			}
+ 		}
+ 		break;
+ 

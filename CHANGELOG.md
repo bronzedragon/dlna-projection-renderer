@@ -1,0 +1,22 @@
+# Projection renderer changes
+
+## v0.4.2 — compiled on ARM64, pending acceptance
+
+- Patch 0006 adds indexed Next and Previous navigation, playlist position reporting and retained history. Stop preserves the collection. Unloading clears it.
+- DEV-02c imports the patched source, build inputs and history, restores upstream licensing and makes SOAP test settings configurable.
+
+## v0.4.1a — accepted and deployed
+
+- Patch 0005 distinguishes idle from stopped media and resets cached playback timing.
+
+## v0.4.1
+
+- Patch 0004 adds a native pending playlist alongside the standard next URI.
+
+## Earlier changes
+
+- 0003 serializes end-of-stream transitions.
+- 0002 adds native repeat playback.
+- 0001 releases video output at end of stream.
+
+See NEWS for upstream history.

@@ -1,0 +1,155 @@
+--- a/src/upnp_transport.c
++++ b/src/upnp_transport.c
+@@ -594,7 +594,6 @@
+ 	int rc = 0;
+ 	service_lock();
+ 
+-	output_set_next_uri(next_uri);
+ 	replace_var(TRANSPORT_VAR_NEXT_AV_URI, next_uri);
+ 
+ 	const char *next_uri_meta = upnp_get_string(event, "NextURIMetaData");
+@@ -823,6 +822,69 @@
+             break;
+         }
+ 
++        if (transport_state_ == TRANSPORT_PLAYING &&
++            strlen(get_var(TRANSPORT_VAR_NEXT_AV_URI)) > 0) {
++
++            char *next_uri = g_strdup(
++                get_var(TRANSPORT_VAR_NEXT_AV_URI));
++
++            char *next_meta = g_strdup(
++                get_var(TRANSPORT_VAR_NEXT_AV_URI_META));
++
++            Log_info("transport",
++                     "QUEUE: Advancing to %s", next_uri);
++
++            replace_var(TRANSPORT_VAR_NEXT_AV_URI, "");
++            replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, "");
++
++            int started = 0;
++
++            if (output_stop() == 0) {
++                output_set_uri(next_uri, NULL);
++
++                if (output_play(
++                        &inform_play_transition_from_output
++                    ) == 0) {
++
++                    replace_transport_uri_and_meta(
++                        next_uri, next_meta);
++
++                    replace_current_uri_and_meta(
++                        next_uri, next_meta);
++
++                    replace_var(
++                        TRANSPORT_VAR_REL_TIME_POS,
++                        kZeroTime);
++
++                    replace_var(
++                        TRANSPORT_VAR_CUR_TRACK_DUR,
++                        kZeroTime);
++
++                    started = 1;
++                }
++            }
++
++            g_free(next_uri);
++            g_free(next_meta);
++
++            if (started) {
++                Log_info("transport",
++                         "QUEUE: Next track accepted");
++                break;
++            }
++
++            Log_error("transport",
++                      "QUEUE: Next track failed");
++
++            output_stop();
++
++            replace_transport_uri_and_meta("", "");
++            replace_current_uri_and_meta("", "");
++            change_transport_state(TRANSPORT_STOPPED);
++
++            break;
++        }
++
+         const char *mode =
+             get_var(TRANSPORT_VAR_CUR_PLAY_MODE);
+ 
+--- a/src/output_gstreamer.c
++++ b/src/output_gstreamer.c
+@@ -279,26 +279,13 @@
+ 
+ 	switch (msgType) {
+ 	case GST_MESSAGE_EOS:
+-		Log_info("gstreamer", "%s: End-of-stream", msgSrcName);
+-		if (gs_next_uri_ != NULL) {
+-			// If playbin does not support gapless (old
+-			// versions didn't), this will trigger.
+-			free(gsuri_);
+-			gsuri_ = gs_next_uri_;
+-			gs_next_uri_ = NULL;
+-			gst_element_set_state(player_, GST_STATE_READY);
+-			g_object_set(G_OBJECT(player_), "uri", gsuri_, NULL);
+-			gst_element_set_state(player_, GST_STATE_PLAYING);
+-			if (play_trans_callback_) {
+-				play_trans_callback_(PLAY_STARTED_NEXT_STREAM);
+-			}
++        Log_info("gstreamer", "%s: End-of-stream",
++                 msgSrcName);
++
++        if (play_trans_callback_) {
++            play_trans_callback_(PLAY_END_OF_STREAM);
+         } else {
+-            if (play_trans_callback_) {
+-                play_trans_callback_(
+-                    PLAY_END_OF_STREAM);
+-            } else {
+-                output_gstreamer_stop();
+-            }
++            output_gstreamer_stop();
+         }
+         break;
+ 
+@@ -481,28 +468,6 @@
+ 	return 0;
+ }
+ 
+-static void prepare_next_stream(GstElement *obj, gpointer userdata) {
+-	(void)obj;
+-	(void)userdata;
+-
+-	Log_info("gstreamer", "about-to-finish cb: setting uri %s",
+-		 gs_next_uri_);
+-	if (gs_next_uri_ == NULL) {
+-		return;
+-	}
+-	free(gsuri_);
+-	gsuri_ = gs_next_uri_;
+-	gs_next_uri_ = NULL;
+-	if (gsuri_ != NULL) {
+-		g_object_set(G_OBJECT(player_), "uri", gsuri_, NULL);
+-		if (play_trans_callback_) {
+-			// TODO(hzeller): can we figure out when we _actually_
+-			// start playing this ? there are probably a couple
+-			// of seconds between now and actual start.
+-			play_trans_callback_(PLAY_STARTED_NEXT_STREAM);
+-		}
+-	}
+-}
+ 
+ static int output_gstreamer_init(void)
+ {
+@@ -601,9 +566,7 @@
+ 	    GST_STATE_CHANGE_FAILURE) {
+ 		Log_error("gstreamer", "Error: pipeline doesn't become ready.");
+ 	}
+-
+-	g_signal_connect(G_OBJECT(player_), "about-to-finish",
+-			 G_CALLBACK(prepare_next_stream), NULL);
++	Log_info("gstreamer", "EOS-driven transitions enabled");
+ 	output_gstreamer_set_mute(0);
+ 	if (initial_db < 0) {
+ 		output_gstreamer_set_volume(exp(initial_db / 20 * log(10)));

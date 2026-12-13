@@ -1,0 +1,279 @@
+--- a/src/upnp_transport.c
++++ b/src/upnp_transport.c
+@@ -79,6 +79,9 @@
+ 	//TRANSPORT_CMD_RECORD,
+ 	//TRANSPORT_CMD_SETRECORDQUALITYMODE,
+ 
++    TRANSPORT_CMD_X_APPEND_PLAYLIST_URI,
++    TRANSPORT_CMD_X_CLEAR_PLAYLIST,
++    TRANSPORT_CMD_X_GET_PLAYLIST_INFO,
+ 	TRANSPORT_CMD_COUNT
+ };
+ 
+@@ -256,6 +259,7 @@
+ 	TRANSPORT_VAR_CUR_TRACK_DUR,
+ 	TRANSPORT_VAR_TRANSPORT_STATE,
+ 	TRANSPORT_VAR_POS_REC_QUAL_MODE,
++    TRANSPORT_VAR_X_PENDING_COUNT,
+ 	TRANSPORT_VAR_COUNT
+ } transport_variable_t;
+ 
+@@ -374,6 +378,25 @@
+ };
+ 
+ 
++/* Projection Renderer vendor extensions. */
++static struct argument arguments_x_append_playlist_uri[] = {
++    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
++    { "NextURI", PARAM_DIR_IN, TRANSPORT_VAR_NEXT_AV_URI },
++    { "NextURIMetaData", PARAM_DIR_IN, TRANSPORT_VAR_NEXT_AV_URI_META },
++    { NULL }
++};
++
++static struct argument arguments_x_clear_playlist[] = {
++    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
++    { NULL }
++};
++
++static struct argument arguments_x_get_playlist_info[] = {
++    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
++    { "PendingCount", PARAM_DIR_OUT, TRANSPORT_VAR_X_PENDING_COUNT },
++    { NULL }
++};
++
+ static struct argument *argument_list[] = {
+ 	[TRANSPORT_CMD_GETCURRENTTRANSPORTACTIONS] = arguments_getcurrenttransportactions,
+ 	[TRANSPORT_CMD_GETDEVICECAPABILITIES] =     arguments_getdevicecapabilities,
+@@ -394,6 +417,9 @@
+ 	//[TRANSPORT_CMD_PREVIOUS] =                  arguments_previous,
+ 	[TRANSPORT_CMD_SETPLAYMODE] = arguments_setplaymode,
+ 	//[TRANSPORT_CMD_SETRECORDQUALITYMODE] =      arguments_setrecordqualitymode,
++    [TRANSPORT_CMD_X_APPEND_PLAYLIST_URI] = arguments_x_append_playlist_uri,
++    [TRANSPORT_CMD_X_CLEAR_PLAYLIST] = arguments_x_clear_playlist,
++    [TRANSPORT_CMD_X_GET_PLAYLIST_INFO] = arguments_x_get_playlist_info,
+ 	[TRANSPORT_CMD_COUNT] =	NULL
+ };
+ 
+@@ -466,6 +492,119 @@
+ 
+ static const char *get_var(transport_variable_t varnum) {
+ 	return VariableContainer_get(state_variables_, varnum, NULL);
++}
++
++/* All playlist mutations occur under service_lock(). The explicitly
++ * queued standard NextURI remains a separate, replaceable slot. */
++#define PROJECTION_MAX_PENDING 255
++#define PROJECTION_MAX_URI_BYTES 4096
++#define PROJECTION_MAX_META_BYTES 65536
++
++struct projection_playlist_entry {
++    char *uri;
++    char *meta;
++};
++
++static GQueue projection_pending_ = G_QUEUE_INIT;
++
++static void projection_free_entry(struct projection_playlist_entry *entry) {
++    g_free(entry->uri);
++    g_free(entry->meta);
++    g_free(entry);
++}
++
++static void projection_update_pending_count(void) {
++    char count[24];
++    g_snprintf(count, sizeof(count), "%u", g_queue_get_length(&projection_pending_));
++    replace_var(TRANSPORT_VAR_X_PENDING_COUNT, count);
++}
++
++static void projection_clear_playlist(void) {
++    struct projection_playlist_entry *entry;
++    while ((entry = g_queue_pop_head(&projection_pending_)) != NULL)
++        projection_free_entry(entry);
++    projection_update_pending_count();
++}
++
++static void projection_clear_all_pending(void) {
++    projection_clear_playlist();
++    replace_var(TRANSPORT_VAR_NEXT_AV_URI, "");
++    replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, "");
++}
++
++static int projection_validate_instance(struct action_event *event) {
++    const char *instance = upnp_get_string(event, "InstanceID");
++    if (!instance) {
++        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Missing InstanceID");
++        return 0;
++    }
++    if (strcmp(instance, "0") != 0) {
++        upnp_set_error(event, UPNP_TRANSPORT_E_INVALID_IID, "Invalid InstanceID");
++        return 0;
++    }
++    return 1;
++}
++
++static int x_append_playlist_uri(struct action_event *event) {
++    if (!projection_validate_instance(event))
++        return -1;
++
++    const char *uri = upnp_get_string(event, "NextURI");
++    const char *meta = upnp_get_string(event, "NextURIMetaData");
++    if (!uri || !*uri || !meta || strlen(uri) > PROJECTION_MAX_URI_BYTES ||
++        strlen(meta) > PROJECTION_MAX_META_BYTES) {
++        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Invalid URI or metadata");
++        return -1;
++    }
++
++    /* Validate an absolute HTTP(S) URI without fetching it. */
++    GUri *parsed = g_uri_parse(uri, G_URI_FLAGS_NONE, NULL);
++    if (!parsed || !g_uri_get_host(parsed) || !*g_uri_get_host(parsed) ||
++        (g_strcmp0(g_uri_get_scheme(parsed), "http") != 0 &&
++         g_strcmp0(g_uri_get_scheme(parsed), "https") != 0)) {
++        if (parsed) g_uri_unref(parsed);
++        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Expected absolute HTTP(S) URI");
++        return -1;
++    }
++    g_uri_unref(parsed);
++
++    int rc = 0;
++    service_lock();
++    if (transport_state_ != TRANSPORT_STOPPED || !*get_var(TRANSPORT_VAR_AV_URI)) {
++        upnp_set_error(event, UPNP_TRANSPORT_E_TRANSITION_NA,
++                       "Set first URI while stopped before loading playlist");
++        rc = -1;
++    } else if (g_queue_get_length(&projection_pending_) >= PROJECTION_MAX_PENDING) {
++        upnp_set_error(event, UPNP_TRANSPORT_E_TRANSITION_NA, "Playlist capacity exceeded");
++        rc = -1;
++    } else {
++        struct projection_playlist_entry *entry = g_new0(struct projection_playlist_entry, 1);
++        entry->uri = g_strdup(uri);
++        entry->meta = g_strdup(meta);
++        g_queue_push_tail(&projection_pending_, entry);
++        projection_update_pending_count();
++        Log_info("transport", "PLAYLIST: Appended; pending=%u",
++                 g_queue_get_length(&projection_pending_));
++    }
++    service_unlock();
++    return rc;
++}
++
++static int x_clear_playlist(struct action_event *event) {
++    if (!projection_validate_instance(event))
++        return -1;
++    service_lock();
++    projection_clear_playlist();
++    Log_info("transport", "PLAYLIST: Pending playlist cleared");
++    service_unlock();
++    return 0;
++}
++
++static int x_get_playlist_info(struct action_event *event) {
++    if (!projection_validate_instance(event))
++        return -1;
++    upnp_append_variable(event, TRANSPORT_VAR_X_PENDING_COUNT, "PendingCount");
++    return 0;
+ }
+ 
+ // Transport uri always comes in uri/meta pairs. Set these and also the related
+@@ -558,8 +697,13 @@
+ 		return -1;
+ 	}
+ 
++	const char *meta = upnp_get_string(event, "CurrentURIMetaData");
++    if (!meta) {
++        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Missing CurrentURIMetaData");
++        return -1;
++    }
+ 	service_lock();
+-	const char *meta = upnp_get_string(event, "CurrentURIMetaData");
++    projection_clear_all_pending();
+ 	// Transport URI/Meta set now, current URI/Meta when it starts playing.
+ 	int requires_meta_update = replace_transport_uri_and_meta(uri, meta);
+ 
+@@ -788,6 +932,7 @@
+ 	}
+ 
+ 	service_lock();
++    projection_clear_all_pending();
+ 	switch (transport_state_) {
+ 	case TRANSPORT_STOPPED:
+ 		// nothing to change.
+@@ -822,14 +967,27 @@
+             break;
+         }
+ 
++        /* Standard NextURI takes priority. Internal playlist entries
++         * advance in NORMAL mode; REPEAT_ONE holds the current track. */
+         if (transport_state_ == TRANSPORT_PLAYING &&
+-            strlen(get_var(TRANSPORT_VAR_NEXT_AV_URI)) > 0) {
+-
+-            char *next_uri = g_strdup(
+-                get_var(TRANSPORT_VAR_NEXT_AV_URI));
+-
+-            char *next_meta = g_strdup(
+-                get_var(TRANSPORT_VAR_NEXT_AV_URI_META));
++            (strlen(get_var(TRANSPORT_VAR_NEXT_AV_URI)) > 0 ||
++             (!g_queue_is_empty(&projection_pending_) &&
++              strcmp(get_var(TRANSPORT_VAR_CUR_PLAY_MODE), "REPEAT_ONE") != 0))) {
++
++            char *next_uri;
++            char *next_meta;
++            if (strlen(get_var(TRANSPORT_VAR_NEXT_AV_URI)) > 0) {
++                next_uri = g_strdup(get_var(TRANSPORT_VAR_NEXT_AV_URI));
++                next_meta = g_strdup(get_var(TRANSPORT_VAR_NEXT_AV_URI_META));
++            } else {
++                struct projection_playlist_entry *entry = g_queue_pop_head(&projection_pending_);
++                next_uri = entry->uri;
++                next_meta = entry->meta;
++                g_free(entry);
++                projection_update_pending_count();
++                Log_info("transport", "PLAYLIST: Advancing; pending=%u",
++                         g_queue_get_length(&projection_pending_));
++            }
+ 
+             Log_info("transport",
+                      "QUEUE: Advancing to %s", next_uri);
+@@ -876,6 +1034,7 @@
+             Log_error("transport",
+                       "QUEUE: Next track failed");
+ 
++            projection_clear_all_pending();
+             output_stop();
+ 
+             replace_transport_uri_and_meta("", "");
+@@ -934,6 +1093,7 @@
+     }
+     /* fall through */
+     case PLAY_STOPPED:
++        projection_clear_all_pending();
+ 		replace_transport_uri_and_meta("", "");
+ 		replace_current_uri_and_meta("", "");
+ 		change_transport_state(TRANSPORT_STOPPED);
+@@ -1081,6 +1241,9 @@
+ 	[TRANSPORT_CMD_SETPLAYMODE] = {"SetPlayMode", set_play_mode},	/* optional */
+ 	//[TRANSPORT_CMD_SETRECORDQUALITYMODE] =      {"SetRecordQualityMode", NULL},	/* optional */
+ 
++    [TRANSPORT_CMD_X_APPEND_PLAYLIST_URI] = {"X_AppendPlaylistURI", x_append_playlist_uri},
++    [TRANSPORT_CMD_X_CLEAR_PLAYLIST] = {"X_ClearPlaylist", x_clear_playlist},
++    [TRANSPORT_CMD_X_GET_PLAYLIST_INFO] = {"X_GetPlaylistInfo", x_get_playlist_info},
+ 	[TRANSPORT_CMD_COUNT] =                  {NULL, NULL}
+ };
+ 
+@@ -1162,6 +1325,8 @@
+ 		{TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS, "CurrentTransportActions", "PLAY",
+ 		 EV_NO, DATATYPE_STRING, NULL, NULL },
+ 
++        {TRANSPORT_VAR_X_PENDING_COUNT, "X_PendingCount", "0",
++         EV_NO, DATATYPE_UI4, NULL, NULL},
+ 		{TRANSPORT_VAR_COUNT, NULL, NULL, EV_NO, DATATYPE_UNKNOWN, NULL, NULL }
+ 	};
+ 
+@@ -1180,6 +1345,9 @@
+ 		UPnPLastChangeCollector_new(service->variable_container,
+ 					    TRANSPORT_EVENT_XML_NS,
+ 					    device, TRANSPORT_SERVICE_ID);
++    /* Avoid sending vendor queue count in standard LastChange events. */
++    UPnPLastChangeCollector_add_ignore(service->last_change,
++                                      TRANSPORT_VAR_X_PENDING_COUNT);
+ 	// Times and counters should not be evented. We only change REL_TIME
+ 	// right now anyway (AVTransport-v1 document, 2.3.1 Event Model)
+ 	UPnPLastChangeCollector_add_ignore(service->last_change,

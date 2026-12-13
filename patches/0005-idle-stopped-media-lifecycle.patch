@@ -1,0 +1,428 @@
+--- a/src/upnp_transport.c
++++ b/src/upnp_transport.c
+@@ -425,7 +425,7 @@
+ 
+ 
+ // Our 'instance' variables.
+-static enum transport_state transport_state_ = TRANSPORT_STOPPED;
++static enum transport_state transport_state_ = TRANSPORT_NO_MEDIA_PRESENT;
+ static variable_container_t *state_variables_ = NULL;
+ 
+ /* protects transport_values, and service-specific state */
+@@ -638,19 +638,15 @@
+ static void change_transport_state(enum transport_state new_state) {
+ 	transport_state_ = new_state;
+ 	assert(new_state >= TRANSPORT_STOPPED
+-	       && new_state < TRANSPORT_NO_MEDIA_PRESENT);
+-	if (!replace_var(TRANSPORT_VAR_TRANSPORT_STATE,
+-			 transport_states[new_state])) {
+-		return;  // no change.
+-	}
++	       && new_state <= TRANSPORT_NO_MEDIA_PRESENT);
++	replace_var(TRANSPORT_VAR_TRANSPORT_STATE, transport_states[new_state]);
+ 	const char *available_actions = NULL;
+ 	switch (new_state) {
+ 	case TRANSPORT_STOPPED:
+-		if (strlen(get_var(TRANSPORT_VAR_AV_URI)) == 0) {
+-			available_actions = "PLAY";
+-		} else {
+-			available_actions = "PLAY,SEEK";
+-		}
++		available_actions = "PLAY";
++		break;
++	case TRANSPORT_NO_MEDIA_PRESENT:
++		available_actions = "";
+ 		break;
+ 	case TRANSPORT_PLAYING:
+ 		available_actions = "PAUSE,STOP,SEEK";
+@@ -661,7 +657,6 @@
+ 	case TRANSPORT_TRANSITIONING:
+ 	case TRANSPORT_PAUSED_RECORDING:
+ 	case TRANSPORT_RECORDING:
+-	case TRANSPORT_NO_MEDIA_PRESENT:
+ 		// We should not switch to this state.
+ 		break;
+ 	}
+@@ -669,6 +664,23 @@
+ 		replace_var(TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS,
+ 			    available_actions);
+ 	}
++}
++
++/* Called with the transport mutex held and output already stopped. */
++static void projection_reset_times(void) {
++    replace_var(TRANSPORT_VAR_CUR_TRACK_DUR, kZeroTime);
++    replace_var(TRANSPORT_VAR_CUR_MEDIA_DUR, kZeroTime);
++    replace_var(TRANSPORT_VAR_REL_TIME_POS, kZeroTime);
++}
++
++static void projection_unload_media(void) {
++    projection_clear_all_pending();
++    output_set_uri("", NULL);
++    replace_transport_uri_and_meta("", "");
++    replace_current_uri_and_meta("", "");
++    projection_reset_times();
++    change_transport_state(TRANSPORT_NO_MEDIA_PRESENT);
++    Log_info("transport", "MEDIA: Unloaded; idle");
+ }
+ 
+ // Callback from our output if the song meta data changed.
+@@ -676,9 +688,14 @@
+ 	if (meta->title == NULL || strlen(meta->title) == 0) {
+ 		return;
+ 	}
++	service_lock();
++    if (transport_state_ != TRANSPORT_PLAYING &&
++        transport_state_ != TRANSPORT_PAUSED_PLAYBACK) {
++        service_unlock();
++        return;
++    }
+ 	const char *original_xml = get_var(TRANSPORT_VAR_AV_URI_META);
+ 	char *didl = SongMetaData_to_DIDL(meta, original_xml);
+-	service_lock();
+ 	replace_var(TRANSPORT_VAR_AV_URI_META, didl);
+ 	replace_var(TRANSPORT_VAR_CUR_TRACK_META, didl);
+ 	service_unlock();
+@@ -687,69 +704,55 @@
+ 
+ /* UPnP action handlers */
+ 
+-static int set_avtransport_uri(struct action_event *event)
+-{
+-	if (!has_instance_id(event)) {
+-		return -1;
+-	}
+-	const char *uri = upnp_get_string(event, "CurrentURI");
+-	if (uri == NULL) {
+-		return -1;
+-	}
+-
+-	const char *meta = upnp_get_string(event, "CurrentURIMetaData");
+-    if (!meta) {
+-        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Missing CurrentURIMetaData");
++static int set_avtransport_uri(struct action_event *event) {
++    if (!projection_validate_instance(event)) return -1;
++    const char *uri = upnp_get_string(event, "CurrentURI");
++    const char *meta = upnp_get_string(event, "CurrentURIMetaData");
++    if (!uri || !meta) {
++        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Missing URI or metadata");
+         return -1;
+     }
+-	service_lock();
+-    projection_clear_all_pending();
+-	// Transport URI/Meta set now, current URI/Meta when it starts playing.
+-	int requires_meta_update = replace_transport_uri_and_meta(uri, meta);
+-
+-	if (transport_state_ == TRANSPORT_PLAYING) {
+-		// Uh, wrong state.
+-		// Usually, this should not be called while we are PLAYING, only
+-		// STOPPED or PAUSED. But if actually some controller sets this
+-		// while playing, probably the best is to update the current
+-		// current URI/Meta as well to reflect the state best.
+-		replace_current_uri_and_meta(uri, meta);
+-	}
+-
+-	output_set_uri(uri, (requires_meta_update
+-			     ? update_meta_from_stream
+-			     : NULL));
+-	service_unlock();
+-
+-	return 0;
+-}
+-
+-static int set_next_avtransport_uri(struct action_event *event)
+-{
+-	if (!has_instance_id(event)) {
+-		return -1;
+-	}
+-
+-	const char *next_uri = upnp_get_string(event, "NextURI");
+-	if (next_uri == NULL) {
+-		return -1;
+-	}
+-
+-	int rc = 0;
+-	service_lock();
+-
+-	replace_var(TRANSPORT_VAR_NEXT_AV_URI, next_uri);
+-
+-	const char *next_uri_meta = upnp_get_string(event, "NextURIMetaData");
+-	if (next_uri_meta == NULL) {
+-		rc = -1;
+-	} else {
+-		replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, next_uri_meta);
+-	}
+-
+-	service_unlock();
+-
+-	return rc;
++    service_lock();
++    /* Loading a different URI is not Play. Stop old playback first. */
++    if (transport_state_ != TRANSPORT_NO_MEDIA_PRESENT &&
++        transport_state_ != TRANSPORT_STOPPED && output_stop() != 0) {
++        upnp_set_error(event, 501, "Unable to stop current media");
++        service_unlock();
++        return -1;
++    }
++    if (!*uri) {
++        projection_unload_media();
++    } else {
++        projection_clear_all_pending();
++        int needs_meta = replace_transport_uri_and_meta(uri, meta);
++        replace_current_uri_and_meta(uri, meta);
++        projection_reset_times();
++        output_set_uri(uri, needs_meta ? update_meta_from_stream : NULL);
++        change_transport_state(TRANSPORT_STOPPED);
++        Log_info("transport", "MEDIA: Loaded; stopped");
++    }
++    service_unlock();
++    return 0;
++}
++
++static int set_next_avtransport_uri(struct action_event *event) {
++    if (!projection_validate_instance(event)) return -1;
++    const char *uri = upnp_get_string(event, "NextURI");
++    const char *meta = upnp_get_string(event, "NextURIMetaData");
++    if (!uri || !meta) {
++        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Missing next URI or metadata");
++        return -1;
++    }
++    service_lock();
++    if (*uri && !*get_var(TRANSPORT_VAR_AV_URI)) {
++        upnp_set_error(event, UPNP_TRANSPORT_E_TRANSITION_NA, "Load current media first");
++        service_unlock();
++        return -1;
++    }
++    replace_var(TRANSPORT_VAR_NEXT_AV_URI, uri);
++    replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, *uri ? meta : "");
++    service_unlock();
++    return 0;
+ }
+ 
+ static int get_transport_info(struct action_event *event)
+@@ -870,30 +873,29 @@
+ 
+ // We constantly update the track time to event about it to our clients.
+ static void *thread_update_track_time(void *userdata) {
+-	(void)userdata;
+-	const gint64 one_sec_unit = 1000000000LL;
+-	char tbuf[32];
+-	gint64 last_duration = -1, last_position = -1;
+-	for (;;) {
+-		usleep(500000);  // 500ms
+-		service_lock();
+-		gint64 duration, position;
+-		const int pos_result = output_get_position(&duration, &position);
+-		if (pos_result == 0) {
+-			if (duration != last_duration) {
+-				print_upnp_time(tbuf, sizeof(tbuf), duration);
+-				replace_var(TRANSPORT_VAR_CUR_TRACK_DUR, tbuf);
+-				last_duration = duration;
+-			}
+-			if (position / one_sec_unit != last_position) {
+-				print_upnp_time(tbuf, sizeof(tbuf), position);
+-				replace_var(TRANSPORT_VAR_REL_TIME_POS, tbuf);
+-				last_position = position / one_sec_unit;
+-			}
+-		}
+-		service_unlock();
+-	}
+-	return NULL;  // not reached.
++    (void)userdata;
++    char tbuf[32];
++    for (;;) {
++        usleep(500000);
++        service_lock();
++        /* Never restore cached timestamps while idle or stopped. */
++        if (transport_state_ == TRANSPORT_PLAYING) {
++            gint64 duration, position;
++            if (output_get_position(&duration, &position) == 0) {
++                if (duration >= 0) {
++                    print_upnp_time(tbuf, sizeof(tbuf), duration);
++                    replace_var(TRANSPORT_VAR_CUR_TRACK_DUR, tbuf);
++                    replace_var(TRANSPORT_VAR_CUR_MEDIA_DUR, tbuf);
++                }
++                if (position >= 0) {
++                    print_upnp_time(tbuf, sizeof(tbuf), position);
++                    replace_var(TRANSPORT_VAR_REL_TIME_POS, tbuf);
++                }
++            }
++        }
++        service_unlock();
++    }
++    return NULL;
+ }
+ 
+ static int get_position_info(struct action_event *event)
+@@ -925,45 +927,30 @@
+ 	return 0;
+ }
+ 
+-static int stop(struct action_event *event)
+-{
+-	if (!has_instance_id(event)) {
+-		return -1;
+-	}
+-
+-	service_lock();
+-    projection_clear_all_pending();
+-	switch (transport_state_) {
+-	case TRANSPORT_STOPPED:
+-		// nothing to change.
+-		break;
+-	case TRANSPORT_PLAYING:
+-	case TRANSPORT_TRANSITIONING:
+-	case TRANSPORT_PAUSED_RECORDING:
+-	case TRANSPORT_RECORDING:
+-	case TRANSPORT_PAUSED_PLAYBACK:
+-		output_stop();
+-		change_transport_state(TRANSPORT_STOPPED);
+-		break;
+-
+-	case TRANSPORT_NO_MEDIA_PRESENT:
+-		/* action not allowed in these states - error 701 */
+-		upnp_set_error(event, UPNP_TRANSPORT_E_TRANSITION_NA,
+-			       "Transition to STOP not allowed; allowed=%s",
+-			       get_var(TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS));
+-
+-		break;
+-	}
+-	service_unlock();
+-
+-	return 0;
++static int stop(struct action_event *event) {
++    if (!projection_validate_instance(event)) return -1;
++    service_lock();
++    if (transport_state_ != TRANSPORT_NO_MEDIA_PRESENT &&
++        transport_state_ != TRANSPORT_STOPPED) {
++        if (output_stop() != 0) {
++            upnp_set_error(event, 501, "Unable to stop playback");
++            service_unlock();
++            return -1;
++        }
++        replace_var(TRANSPORT_VAR_REL_TIME_POS, kZeroTime);
++        change_transport_state(TRANSPORT_STOPPED);
++        Log_info("transport", "MEDIA: Stopped; media and pending queue retained");
++    }
++    service_unlock();
++    return 0;
+ }
+ 
+ static void inform_play_transition_from_output(enum PlayFeedback fb) {
+ 	service_lock();
+ 	switch (fb) {
+ 	case PLAY_END_OF_STREAM: {
+-        if (transport_state_ == TRANSPORT_STOPPED) {
++        if (transport_state_ == TRANSPORT_STOPPED ||
++            transport_state_ == TRANSPORT_NO_MEDIA_PRESENT) {
+             break;
+         }
+ 
+@@ -1010,13 +997,7 @@
+                     replace_current_uri_and_meta(
+                         next_uri, next_meta);
+ 
+-                    replace_var(
+-                        TRANSPORT_VAR_REL_TIME_POS,
+-                        kZeroTime);
+-
+-                    replace_var(
+-                        TRANSPORT_VAR_CUR_TRACK_DUR,
+-                        kZeroTime);
++                    projection_reset_times();
+ 
+                     started = 1;
+                 }
+@@ -1034,12 +1015,11 @@
+             Log_error("transport",
+                       "QUEUE: Next track failed");
+ 
+-            projection_clear_all_pending();
+-            output_stop();
+-
+-            replace_transport_uri_and_meta("", "");
+-            replace_current_uri_and_meta("", "");
+-            change_transport_state(TRANSPORT_STOPPED);
++            if (output_stop() == 0) {
++                projection_unload_media();
++            } else {
++                Log_error("transport", "QUEUE: Unable to release output");
++            }
+ 
+             break;
+         }
+@@ -1087,17 +1067,18 @@
+                  "EOS: Releasing video output");
+ 
+         if (output_stop() != 0) {
+-            Log_error("gstreamer",
+-                      "EOS: Failed to release video output");
++            Log_error("gstreamer", "EOS: Failed to release video output");
++            break;
+         }
+-    }
+-    /* fall through */
++        projection_unload_media();
++        break;
++    }
+     case PLAY_STOPPED:
+-        projection_clear_all_pending();
+-		replace_transport_uri_and_meta("", "");
+-		replace_current_uri_and_meta("", "");
+-		change_transport_state(TRANSPORT_STOPPED);
+-		break;
++        if (transport_state_ != TRANSPORT_NO_MEDIA_PRESENT &&
++            transport_state_ != TRANSPORT_STOPPED) {
++            projection_unload_media();
++        }
++        break;
+ 
+ 	case PLAY_STARTED_NEXT_STREAM: {
+ 		const char *av_uri = get_var(TRANSPORT_VAR_NEXT_AV_URI);
+@@ -1264,7 +1245,7 @@
+ 	};
+ 
+ 	static struct var_meta transport_var_meta[] = {
+-		{TRANSPORT_VAR_TRANSPORT_STATE, "TransportState", "STOPPED",
++		{TRANSPORT_VAR_TRANSPORT_STATE, "TransportState", "NO_MEDIA_PRESENT",
+ 		 EV_NO, DATATYPE_STRING, transport_states, NULL },
+ 		{TRANSPORT_VAR_TRANSPORT_STATUS, "TransportStatus", "OK",
+ 		 EV_NO, DATATYPE_STRING, transport_stati, NULL },
+@@ -1292,7 +1273,7 @@
+ 		 EV_NO, DATATYPE_UI4, NULL, &track_range },
+ 		{TRANSPORT_VAR_CUR_TRACK_DUR, "CurrentTrackDuration", kZeroTime,
+ 		 EV_NO, DATATYPE_STRING, NULL, NULL },
+-		{TRANSPORT_VAR_CUR_MEDIA_DUR, "CurrentMediaDuration", "",
++		{TRANSPORT_VAR_CUR_MEDIA_DUR, "CurrentMediaDuration", kZeroTime,
+ 		 EV_NO, DATATYPE_STRING, NULL, NULL },
+ 		{TRANSPORT_VAR_CUR_TRACK_META, "CurrentTrackMetaData", "",
+ 		 EV_NO, DATATYPE_STRING, NULL, NULL },
+@@ -1322,7 +1303,7 @@
+ 		 EV_NO, DATATYPE_STRING, NULL, NULL },
+ 		{TRANSPORT_VAR_AAT_INSTANCE_ID, "A_ARG_TYPE_InstanceID", "0",
+ 		 EV_NO, DATATYPE_UI4, NULL, NULL },
+-		{TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS, "CurrentTransportActions", "PLAY",
++		{TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS, "CurrentTransportActions", "",
+ 		 EV_NO, DATATYPE_STRING, NULL, NULL },
+ 
+         {TRANSPORT_VAR_X_PENDING_COUNT, "X_PendingCount", "0",
+--- a/src/output_gstreamer.c
++++ b/src/output_gstreamer.c
+@@ -200,6 +200,8 @@
+ 	free(gsuri_);
+ 	gsuri_ = (uri && *uri) ? strdup(uri) : NULL;
+ 	meta_update_callback_ = meta_cb;
++    last_known_time_.duration = 0;
++    last_known_time_.position = 0;
+ 	SongMetaData_clear(&song_meta_);
+ 
+ 	// If already playing, update the playbin's URI
+@@ -421,7 +423,7 @@
+ 
+ 	int rc = 0;
+ 	if (get_current_player_state() != GST_STATE_PLAYING) {
+-		return rc;  // playbin2 only returns valid values then.
++        return -1;  // Do not publish stale cached values while starting.
+ 	}
+ #if (GST_VERSION_MAJOR < 1)
+ 	GstFormat fmt = GST_FORMAT_TIME;

@@ -1,0 +1,42 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: gmrender-resurrect
+Source: https://github.com/hzeller/gmrender-resurrect
+
+Files: *
+Copyright: 2005-2007 Ivo Clarysse
+ 2012-2013 Henner Zeller
+ 2019 Tucker Kern
+License: GPL-2+
+
+Files: data/grender-*.png
+Copyright: 2005 Ivo Clarysse
+License: all-permissive
+ The files 'grender-128x128.png' and 'grender-64x64.png', included in this
+ package, are Copyright (C) 2005 Ivo Clarysse.  Copying and distribution
+ of these files, with or without modification, are permitted in any medium
+ without royalty provided this notice is preserved.
+
+Files: debian/*
+Copyright: 2013-2025 Tobias Fost <tobi@debian.org>
+License: GPL-2+
+
+Files: dist-scripts/debian/gmediarender.1
+Copyright: 2014 Christi Scarborough <christi@coraline.org>
+License: GPL-2+
+
+License: GPL-2+
+ This package is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+ .
+ This package is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ You should have received a copy of the GNU General Public License
+ along with this program. If not, see <http://www.gnu.org/licenses/>
+ .
+ On Debian systems, the complete text of the GNU General
+ Public License version 2 can be found in "/usr/share/common-licenses/GPL-2".
