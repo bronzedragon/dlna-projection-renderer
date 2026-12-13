@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Shared bench lifecycle helpers. Source from Bash only.
+set -euo pipefail
+ROOT="$(cd -- "$(dirname -- "$BASH_SOURCE")/.." && pwd -P)"
+SERVICE=projection-renderer.service
+CONF=/etc/systemd/system/projection-renderer.service.d/99-mime.conf
+BIN_DIR=/opt/projection-renderer/bin
+
+die() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+version_ok() { [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+[a-z]?$ ]] || die "Invalid version: $1"; }
+as_operator() { (( EUID != 0 )) || die "Run as the normal operator; sudo is used only for installation."; }
+require() { command -v "$1" >/dev/null || die "Missing command: $1"; }
+
+running_exe() {
+    local pid
+    pid="$(systemctl show "$SERVICE" -p MainPID --value)"
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || die "No running renderer PID"
+    readlink -f "/proc/$pid/exe"
+}
+
+# Enforce a local target and check transport state without printing private URI data.
+require_idle() {
+    : "${RENDERER_URL:?Set RENDERER_URL to the local renderer HTTP base URL}"
+    python3 - "$RENDERER_URL" <<'PY'
+import ipaddress, json, socket, subprocess, sys, urllib.parse
+u = urllib.parse.urlsplit(sys.argv[1])
+if u.scheme != "http" or not u.hostname or not u.port or u.username or u.password or u.query or u.fragment or u.path not in ("", "/"):
+    raise SystemExit("FAIL: RENDERER_URL must be a local HTTP base URL with port")
+local = {ipaddress.ip_address(a["local"]) for dev in json.loads(subprocess.check_output(["ip","-j","address","show"])) for a in dev.get("addr_info", [])}
+resolved = {ipaddress.ip_address(a[4][0]) for a in socket.getaddrinfo(u.hostname, u.port, type=socket.SOCK_STREAM)}
+if not resolved or not resolved <= local:
+    raise SystemExit("FAIL: renderer URL must resolve to this machine")
+PY
+    local state
+    state="$(python3 "$ROOT/tests/avtransport.py" GetTransportInfo)"
+    grep -Fxq '  CurrentTransportState: NO_MEDIA_PRESENT' <<<"$state" ||
+        die "Renderer must be unloaded and idle"
+    grep -Fxq '  CurrentTransportStatus: OK' <<<"$state" ||
+        die "Renderer transport status is not OK"
+}
+
+# Parse only the single known ExecStart form; never source the service environment.
+configured_version() {
+    python3 - "$1" <<'PY'
+import re, sys
+from pathlib import Path
+lines = [l for l in Path(sys.argv[1]).read_text().splitlines() if l.startswith("ExecStart=") and l != "ExecStart="]
+if len(lines) != 1:
+    raise SystemExit("FAIL: expected exactly one nonempty ExecStart")
+m = re.match(r"ExecStart=/opt/projection-renderer/bin/gmediarender-(v[0-9]+\.[0-9]+\.[0-9]+[a-z]?)(?=\s|$)", lines[0])
+if not m:
+    raise SystemExit("FAIL: unsupported ExecStart format")
+print(m.group(1))
+PY
+}
+
+# Serialize operator lifecycle commands from this checkout. Other automation must be disabled.
+lock_lifecycle() {
+    mkdir -p "$ROOT/local"
+    exec 9>"$ROOT/local/lifecycle.lock"
+    flock -n 9 || die "Another lifecycle command is running"
+}
