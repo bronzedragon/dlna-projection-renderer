@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	dh_auto_configure -- --prefix=/usr \
+		--bindir=/usr/lib/dlna-projection-renderer \
+		--datadir=/usr/share/dlna-projection-renderer
+	grep -Eq '^#define HAVE_GST([[:space:]]|$$)' config.h
+	grep -Eq '^#define HAVE_LIBUPNP([[:space:]]|$$)' config.h

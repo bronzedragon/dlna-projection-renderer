@@ -1,0 +1,28 @@
+Source: dlna-projection-renderer
+Section: video
+Priority: optional
+Maintainer: Amos Potter <15682723+bronzedragon@users.noreply.github.com>
+Build-Depends: autoconf,
+               automake,
+               debhelper-compat (= 13),
+               libglib2.0-dev,
+               libgstreamer1.0-dev,
+               libtool,
+               libupnp-dev,
+               pkg-config
+Rules-Requires-Root: no
+Standards-Version: 4.7.2
+
+Package: dlna-projection-renderer
+Architecture: any
+Depends: gstreamer1.0-plugins-base,
+         gstreamer1.0-plugins-good,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Recommends: gstreamer1.0-gl
+Suggests: gstreamer1.0-plugins-bad,
+          gstreamer1.0-plugins-ugly
+Description: DLNA projection renderer engine with playlist navigation
+ This fork of gmrender-resurrect renders network media using GStreamer
+ under UPnP control. It includes a private executable and renderer icons.
+ Service configuration and startup are left to the operator.

@@ -1,0 +1,186 @@
+gmrender-resurrect (0.3-1) unstable; urgency=medium
+
+  * New upstream version 0.3 (Closes: #1075021)
+  * Bump SV to 4.7.2 - no changes.
+  * Bump d/copyright years.
+
+ -- Tobias Frost <tobi@debian.org>  Sun, 30 Mar 2025 11:52:12 +0200
+
+gmrender-resurrect (0.1-1) unstable; urgency=medium
+
+  [ Tobias Frost ]
+  * New upstream version 0.1
+  * Bump S-V to 4.6.2 -- no changes required.
+
+  [ Debian Janitor ]
+  * Remove constraints unnecessary since buster:
+    + gmediarender: Drop versioned constraint on init-system-helpers in Depends.
+  * Set upstream metadata fields: Bug-Database, Bug-Submit, Repository,
+    Repository-Browse.
+  * Update standards version to 4.6.0, no changes needed.
+  * Avoid explicitly specifying -Wl,--as-needed linker flag.
+
+ -- Tobias Frost <tobi@debian.org>  Mon, 26 Dec 2022 18:40:39 +0100
+
+gmrender-resurrect (0.0.9-2) unstable; urgency=medium
+
+  * Fix typo in NEWS. Thanks to hzeller for noting.
+
+ -- Tobias Frost <tobi@debian.org>  Sun, 31 Jan 2021 18:30:24 +0100
+
+gmrender-resurrect (0.0.9-1) unstable; urgency=medium
+
+  * New upstream release.
+  * Bumping SV to 4.5.1 -- no changes required.
+  * Bumping years for d/copyright.
+  * Drop mediarender.lintian-overrides, #932378 has been fixed.
+  * Bump compat level to 13 -- no changes required.
+  * Add d/NEWS file regarding the changed parameter concerning
+    the network configuration.
+
+ -- Tobias Frost <tobi@debian.org>  Sun, 31 Jan 2021 08:47:00 +0100
+
+gmrender-resurrect (0.0.8-2) unstable; urgency=medium
+
+  * Correct package suggestion to gstreamer1.0-plugins-ugly (Closes: #946785)
+    Thanks for MichaIng for spotting the problem.
+  * Update S-V to 4.5.0, no changes required.
+
+ -- Tobias Frost <tobi@debian.org>  Wed, 01 Apr 2020 18:21:29 +0200
+
+gmrender-resurrect (0.0.8-1) unstable; urgency=medium
+
+  * New upstream release.
+  * Update watch file to catch released versions only.
+  * Drop fix-libupnp18.patch -- Upstream has now support for libupnp18
+  * Drop d/compat in favour for B-Ding on debhelper-compat.
+  * Fix some lintian stuff that pops up with newer compat level.
+  * Bump S-V, no changes required
+  * Update d/copyright
+
+ -- Tobias Frost <tobi@debian.org>  Wed, 23 Oct 2019 17:19:14 +0200
+
+gmrender-resurrect (0.0.7~git20180818.a7b0b1b-1) unstable; urgency=medium
+
+  * New upstream git snapshot.
+  * Refresh fix-libupnp18.patch
+  * Bump S-V to 4.3.0, no changes required
+
+ -- Tobias Frost <tobi@debian.org>  Sat, 29 Dec 2018 21:43:02 +0100
+
+gmrender-resurrect (0.0.7~git20180618.d0f46f5-2.1) unstable; urgency=medium
+
+  * Non-maintainer upload.
+  * Set B-D back to libupnp-dev given that pupnp-1.8 now provides this package
+    but not libupnp1.8-dev and more. (Closes: #913300)
+
+ -- Uwe Kleine-König <ukleinek@debian.org>  Fri, 09 Nov 2018 11:28:41 +0100
+
+gmrender-resurrect (0.0.7~git20180618.d0f46f5-2) unstable; urgency=medium
+
+  * Fix "FTBFS against upnp 1.8", thanks to Uwe Klein-König for the patch.
+    (Closes: #884246)
+  * B-D against libupnp1.8-dev
+  * Bump S-V to 4.2.1, only change is adding Rules-Requires-Root to d/control.
+  * Execute wrap-and-sort.
+
+ -- Tobias Frost <tobi@debian.org>  Fri, 19 Oct 2018 22:16:46 +0200
+
+gmrender-resurrect (0.0.7~git20180618.d0f46f5-1) unstable; urgency=medium
+
+  * New upstream git snapshot.
+  * Removing 01_spelling_corrections.patch -- applied upstream
+  * Bump S-V to 4.1.5 -- no changes required.
+
+ -- Tobias Frost <tobi@debian.org>  Sat, 28 Jul 2018 11:47:38 +0800
+
+gmrender-resurrect (0.0.7~git20170910+repack-2) unstable; urgency=medium
+
+  * Move repository to salsa.debian.org.
+  * Use watch-file to monitor new upstream commits:
+    - the next release will then drop the +repack suffix.
+    - remove get-orig-source from d/rules.
+    - README.source no longer needed, also deleted.
+  * Update d/copyright:
+    - Use https:// for spec.
+    - Update copyright year for packaging.
+  * Bump compat level to 11.
+  * Drop versioned depend on lsb-base, fullfilled since long time.
+  * Bump S-V to 4.1.4:
+    - Drop ENABLED=1 from the default file, replaced by default-disabling
+      the daemon using dh_installinit.
+
+ -- Tobias Frost <tobi@debian.org>  Sun, 08 Apr 2018 15:07:56 +0200
+
+gmrender-resurrect (0.0.7~git20170910+repack-1) unstable; urgency=medium
+
+  * New upstream git snapshot.
+  * Change to debhelper compat level 10
+    - d/compat: set to level 10
+    - d/control: B-D on debhelper, drop BD on dh_autoreconf
+    - d/rules: remove with-autoreconf, as  dh_autoreconf is now standard
+  * Bump S-V to 4.1.2
+    - d/control: as priority extra is gone, change it to optional.
+  * Do not parse using dpkg-parsechangelog, but use the macros in
+    /usr/share/dpkg/pkg-info.mk.
+  * Fix spelling error in description
+  * Add small spelling-fix patch
+  * Add DEB_LDFLAGS_MAINT_APPEND = -Wl,--as-needed.
+
+ -- Tobias Frost <tobi@debian.org>  Sun, 10 Dec 2017 19:36:47 +0100
+
+gmrender-resurrect (0.0.7~git20160329+repack-1) unstable; urgency=medium
+
+  * New upstream git snapshot.
+  * d/control
+     - Replace VCS-* fields with encrypted variants.
+     - Bump S-V to 3.9.8, no changes required.
+     - Suggestiong gstreamer-plugins-bad and ugly (as per upstream README)
+     - Remove B-D on git, it is unneeded.
+  * Update init script to properly expand DAEMON_ARGS. (Closes: #801332)
+
+ -- Tobias Frost <tobi@debian.org>  Wed, 07 Sep 2016 00:10:54 +0200
+
+gmrender-resurrect (0.0.7~git20150616-1) unstable; urgency=medium
+
+  * New upstream git snapshot
+  * Upload to unstable
+  * B-D on quilt is not needed, so removed
+  * Remove uneeded cleanup in d/rules get-orig-source target
+  * Add watchfile, even if there are no releases; also remove lintian override
+    for the missing watchfile
+
+ -- Tobias Frost <tobi@debian.org>  Tue, 16 Jun 2015 11:14:36 +0200
+
+gmrender-resurrect (0.0.7~git20140302+repack-3) experimental; urgency=medium
+
+  * Move to collab-maint; uploading as gitorious will disappear soon.
+  * Uploading to experimental during the freeze
+
+ -- Tobias Frost <tobi@debian.org>  Wed, 11 Mar 2015 11:39:58 +0100
+
+gmrender-resurrect (0.0.7~git20140302+repack-2) unstable; urgency=medium
+
+  * Do not install NEWS, README and REAMDE.gz
+  * Bump S-V to 3.9.6 -- no changes
+  * Switch to my debian email (d/control and d/copyright)
+  * Update location of manpage in d/copyright
+
+ -- Tobias Frost <tobi@debian.org>  Sat, 04 Oct 2014 16:19:23 +0200
+
+gmrender-resurrect (0.0.7~git20140302+repack-1) unstable; urgency=medium
+
+  * New upstream git snapshot
+  * Hardening.patch merged upstream (deleting empty d/patches)
+  * Install manpage directly from dist-scripts/debian
+  * Adding Vcs-* fields in d/control
+  * d/README.source: Clarify why repacking
+  * cleanup commented out debug line in d/rules
+
+ -- Tobias Frost <tobi@coldtobi.de>  Sat, 22 Mar 2014 10:14:57 +0100
+
+gmrender-resurrect (0.0.7~git20140301+repack-1) unstable; urgency=low
+
+  * Initial release (Closes: #730426)
+
+ -- Tobias Frost <tobi@coldtobi.de>  Sat, 01 Mar 2014 21:16:49 +0100
