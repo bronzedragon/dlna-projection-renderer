@@ -8,7 +8,7 @@ Deferred, non-blocking by operator decision on 2026-12-14. A transient network p
 
 v0.4.2s is deployed and passed the complete navigation suite on 2026-12-14. v0.4.1a remains the fully accepted rollback baseline.
 
-Natural EOS and two repeat-one cycles passed protocol regression on 2026-12-14. Remaining checks: journal corroboration, navigation near EOS, physical display quality, video output release and reboot persistence. Monitor for crashes and unexpected restarts throughout. A successful build or manual navigation run alone cannot establish stability.
+Natural EOS and two repeat-one cycles passed protocol regression on 2026-12-14. Seven GStreamer EOS events subsequently corroborated the protocol results. Remaining checks: navigation near EOS, physical display quality, video output release and reboot persistence. Monitor for crashes and unexpected restarts throughout. A successful build or manual navigation run alone cannot establish stability.
 
 ## v0.4.2 AVTransport subscription abort
 
@@ -18,4 +18,8 @@ Recovery candidate v0.4.2r replaces the mask with dynamically sized per-variable
 
 ## v0.4.2r navigation boundary fault
 
-Bench build of 3604e2f passed the 70-variable regression, rollback to v0.4.1a, startup readiness and deployment. Initial idle and independent standard next slot / pending collection checks passed. Previous at the first item returned SOAP 501 with the correct boundary description instead of 701. Source inspection confirms upnp_set_error discarded its error_code argument and hardcoded 501. The v0.4.2s candidate preserves the supplied SOAP code. The navigation test now parses the actual errorCode element. Full navigation and autonomous EOS protocol checks passed on 2026-12-14; journal and visual acceptance remain pending. The unrelated SIGSEGV is deferred, not fixed.
+Bench build of 3604e2f passed the 70-variable regression, rollback to v0.4.1a, startup readiness and deployment. Initial idle and independent standard next slot / pending collection checks passed. Previous at the first item returned SOAP 501 with the correct boundary description instead of 701. Source inspection confirms upnp_set_error discarded its error_code argument and hardcoded 501. The v0.4.2s candidate preserves the supplied SOAP code. The navigation test now parses the actual errorCode element. Full navigation and autonomous EOS protocol checks passed on 2026-12-14; journal corroboration passed; visual acceptance remains pending. The unrelated SIGSEGV is deferred, not fixed.
+
+## Network I/O timeout
+
+A libsoup socket I/O timeout was logged during the first natural playback in the v0.4.2s autonomous suite on 2026-12-14. The process remained operational, reached EOS and selected the next entry. No claim of uninterrupted frames or verified automatic retry is made. Non-blocking for this protocol test; investigate network behavior in v0.6 or sooner if the fault recurs or affects playback.
