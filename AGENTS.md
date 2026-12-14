@@ -4,7 +4,7 @@
 
 This is the renderer engine for a standalone Raspberry Pi DLNA Renderer OS, based on gmrender-resurrect 0.3. Read [ROADMAP.md](ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [transitions](docs/TRANSITIONS.md), [hardware](docs/HARDWARE.md), [acceptance](docs/ACCEPTANCE.md), and [known issues](docs/KNOWN_ISSUES.md) before changing playback.
 
-The imported v0.4.2 candidate compiled on ARM64; v0.4.1a is the last accepted and deployed bench baseline as of 2026-12-13. Complete v0.4.2 hardware acceptance before treating it as stable. The intermittent segmentation fault has not been fixed or explained.
+As of 2026-12-14, v0.4.2s is deployed and passed native compilation, startup readiness, manual navigation and autonomous EOS/repeat-one protocol tests. v0.4.1a remains the fully accepted rollback baseline. Complete remaining hardware checks before release. The earlier intermittent SIGSEGV is deferred and non-blocking by operator decision; suspected network trigger remains unconfirmed.
 
 ## Working agreement
 

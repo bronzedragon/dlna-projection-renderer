@@ -1,17 +1,18 @@
 # Projection renderer changes
 
-## v0.4.2s — SOAP fault recovery candidate (not released)
+## v0.4.2s — deployed bench candidate (not released)
 
 - Preserve action-specific error codes in upnp_set_error instead of replacing them with 501.
 - Validate the actual SOAP errorCode element in the navigation regression.
-- v0.4.2r native collector regression and startup readiness passed; navigation boundary fault blocked further acceptance.
+- Native compilation, startup readiness, complete navigation and autonomous EOS/repeat-one protocol regression passed on 2026-12-14.
+- Earlier intermittent SIGSEGV deferred as non-blocking; remaining physical acceptance checks pending.
 
 ## v0.4.2r — recovery candidate (not released)
 
 - Remove inherited 32-variable LastChange collector limit; preserve existing event exclusions and transaction behavior.
 - Add offline regression for 70 state variables, high-index ignores and batched notifications.
 - Require stable service identity and consecutive SOAP responses after deployment or rollback.
-- Native build and hardware acceptance pending. The unrelated intermittent SIGSEGV remains open.
+- Native build, collector regression and startup passed; superseded by v0.4.2s after a SOAP boundary error was discovered.
 
 ## v0.4.2 — compiled on ARM64, pending acceptance
 
@@ -19,7 +20,7 @@
 - Patch 0006 adds indexed Next and Previous navigation, playlist position reporting and retained history. Stop preserves the collection. Unloading clears it.
 - DEV-02c imports the patched source, build inputs and history, restores upstream licensing and makes SOAP test settings configurable.
 
-## v0.4.1a — accepted and deployed
+## v0.4.1a — accepted rollback baseline
 
 - Patch 0005 distinguishes idle from stopped media and resets cached playback timing.
 

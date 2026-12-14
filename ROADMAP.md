@@ -11,11 +11,11 @@ Status as of 2026-12-14. This is a development plan, not a release announcement.
 | v0.3.0 | Native NORMAL and REPEAT_ONE | Bench accepted |
 | v0.4.0 / v0.4.0a | Standard next-media slot; serialize EOS transitions | Bench validated |
 | v0.4.1 | Internal playlist queue | Bench validated |
-| v0.4.1a | NO_MEDIA_PRESENT vs STOPPED lifecycle | Accepted/deployed |
-| v0.4.1b | Initial reliability investigation | Reproduction tests passed; no corrective patch; original fault open |
+| v0.4.1a | NO_MEDIA_PRESENT vs STOPPED lifecycle | Accepted rollback baseline |
+| v0.4.1b | Initial reliability investigation | Not reproduced; investigation deferred, non-blocking; no corrective patch |
 | v0.4.2 | Indexed navigation, retained history, non-destructive lookup | ARM64 compiled; first deployment blocked by LastChange assertion |
 | v0.4.2r | Recovery candidate: LastChange capacity and readiness regression | Native collector test and startup passed; navigation fault found |
-| v0.4.2s | Preserve action-specific SOAP error codes | Native build and live navigation passed; autonomous and visual acceptance pending |
+| v0.4.2s | Preserve action-specific SOAP error codes | Deployed; native build, live navigation and autonomous EOS/repeat protocol tests passed; remaining hardware checks pending |
 | v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Planned |
 | v0.4.2b | Current media reporting and state synchronization | Planned |
 | v0.4.3 | Repeat all | Planned |
@@ -49,7 +49,7 @@ Status as of 2026-12-14. This is a development plan, not a release announcement.
 | DEV-04a | Reproducible build, guarded deployment/rollback, status and navigation wrappers | Native build and live deployment/rollback passed |
 | DEV-04b | Restore and adapt Debian packaging | Restored; native ARM64 engine and debug packages passed inspection |
 | DEV-04c | Live deployment, rollback and startup readiness | Passed on bench |
-| DEV-05a | Full-length autonomous EOS and repeat-one regression | Test scripts prepared; live execution pending |
+| DEV-05a | Full-length autonomous EOS and repeat-one regression | Natural and repeat suites passed on Pi 3 B+ |
 | DEV-05b | Further regression automation and CI | Planned |
 | DEV-06 | Isolated Debian ARM64 build environment on faster hardware | Planned |
 | DEV-07/08 | Optional restricted private development service and ChatGPT connectivity | Exploratory; availability and security review required |
@@ -60,4 +60,4 @@ Keep OS image lifecycle separate from engine development. The intended appliance
 
 ## Immediate priority
 
-Complete the v0.4.2 acceptance gate in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md), while developing DEV-04 tooling in isolated source changes. Preserve v0.4.1a for rollback. Do not mark the unresolved crash fixed merely because it has not reproduced.
+Complete remaining v0.4.2s hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md), then proceed to v0.4.2a playlist reporting. Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
