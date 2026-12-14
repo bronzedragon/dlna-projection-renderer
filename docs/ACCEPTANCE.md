@@ -24,3 +24,16 @@ Separate offline tests (no device side effects) from explicitly authorized live 
 ## Release policy
 
 A candidate may be committed to develop before hardware acceptance. Promote accepted milestones only after evidence and rollback review. Keep known failures visible in docs/KNOWN_ISSUES.md. Do not label untested hardware or unimplemented features as supported.
+
+## v0.4.2s navigation acceptance (2026-12-14)
+
+Build 440c8f6 passed native compilation, collector regression, SCPD, readiness and all live navigation checks, including both boundary faults 701. Process identity and invocation remained unchanged, with no automatic restarts. Terminal unload passed. This is the deployed candidate; v0.4.1a remains the fully accepted rollback baseline. No claim of complete hardware acceptance.
+
+## Autonomous playback regression (DEV-05a)
+
+With competing automations disabled, the same local RENDERER_URL and three distinct MEDIA_URL_A/B/C fixtures configured, and the renderer unloaded:
+
+    scripts/acceptance-eos.sh natural --execute
+    scripts/acceptance-eos.sh repeat --execute
+
+Each command is a separate authorized live test. Use clips longer than 20 seconds. The natural case plays A, standard slot B, internal C and verifies terminal unload. The repeat case plays A through two repeat-one wraps with C pending, returns to normal mode and advances through C to idle. Neither seeks nor sends manual Next. Polling requires observed near-end position, correct transitions, queue/metadata checks and unchanged service identity. The per-end timeout defaults to 1200 seconds and can be overridden with EOS_TIMEOUT_SECONDS (30–7200). Failures preserve state. Review journal EOS/error messages independently; polling alone is not proof of displayed frames or complete uninterrupted decoding. Confirm pause, black output, HDMI retention, actual transition appearance and near-EOS manual navigation separately. These scripts are prepared but have not been run on hardware.

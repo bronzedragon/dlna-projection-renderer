@@ -6,7 +6,7 @@ Open. The trigger and root cause are unconfirmed. No fix is claimed for v0.4.2. 
 
 ## v0.4.2 hardware acceptance
 
-v0.4.1a remains deployed. The manual test covers idle, stopped, playing and paused navigation, metadata, queue counts, action availability, boundary errors and process continuity. It has not been run as part of migration.
+v0.4.2s is deployed and passed the complete navigation suite on 2026-12-14. v0.4.1a remains the fully accepted rollback baseline.
 
 Separately verify natural end of stream, repeated repeat-one cycles, navigation near end of stream, physical display quality and video output release. Monitor for crashes and unexpected restarts throughout. A successful build or manual navigation run alone cannot establish stability.
 
@@ -18,4 +18,4 @@ Recovery candidate v0.4.2r replaces the mask with dynamically sized per-variable
 
 ## v0.4.2r navigation boundary fault
 
-Bench build of 3604e2f passed the 70-variable regression, rollback to v0.4.1a, startup readiness and deployment. Initial idle and independent standard next slot / pending collection checks passed. Previous at the first item returned SOAP 501 with the correct boundary description instead of 701. Source inspection confirms upnp_set_error discarded its error_code argument and hardcoded 501. The v0.4.2s candidate preserves the supplied SOAP code. The navigation test now parses the actual errorCode element. Full navigation, EOS and visual acceptance remain pending. The earlier intermittent SIGSEGV is still unresolved.
+Bench build of 3604e2f passed the 70-variable regression, rollback to v0.4.1a, startup readiness and deployment. Initial idle and independent standard next slot / pending collection checks passed. Previous at the first item returned SOAP 501 with the correct boundary description instead of 701. Source inspection confirms upnp_set_error discarded its error_code argument and hardcoded 501. The v0.4.2s candidate preserves the supplied SOAP code. The navigation test now parses the actual errorCode element. Full navigation passed on 2026-12-14; EOS and visual acceptance remain pending. The earlier intermittent SIGSEGV is still unresolved.
