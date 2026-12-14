@@ -1,11 +1,18 @@
 # Projection renderer changes
 
+## v0.4.3 — repeat-all candidate (not released)
+
+- Advertise and accept REPEAT_ALL, loop indexed media and preserve standard-next precedence.
+- Circular Next/Previous for multi-entry repeat-all; single entry uses repeat restart without playlist revision churn.
+- Refresh transport actions on mode change.
+- Native/live acceptance pending.
+
 ## v0.4.2b — current media synchronization candidate (not released)
 
 - Atomic X_GetCurrentMedia and standard multi-field AVTransport getters.
 - Independent evented state revision for control/metadata/timeline changes without position-tick notifications.
 - Correct GetMediaInfo PlayMedium to match the advertised state variable.
-- Native and live acceptance pending.
+- Native and live protocol acceptance passed on 2026-12-14 after explicit recovery from an intermittent media source failure. Physical acceptance remains pending.
 
 ## v0.4.2a — playlist reporting candidate (not released)
 

@@ -179,6 +179,7 @@ static const char *media[] = {
 static const char *playmodi[] = {
     "NORMAL",
     "REPEAT_ONE",
+    "REPEAT_ALL",
     NULL
 };
 
@@ -688,6 +689,10 @@ struct projection_selection {
     int standard_slot;
 };
 
+static int projection_repeat_all(void) {
+    return strcmp(get_var(TRANSPORT_VAR_CUR_PLAY_MODE), "REPEAT_ALL") == 0;
+}
+
 static int projection_peek_next(struct projection_selection *selection) {
     if (!projection_length_) return 0;
     if (projection_has_standard_next()) {
@@ -697,8 +702,13 @@ static int projection_peek_next(struct projection_selection *selection) {
         };
         return 1;
     }
-    if (!projection_pending_count()) return 0;
-    unsigned index = projection_index_ + 1;
+    unsigned index;
+    if (projection_pending_count())
+        index = projection_index_ + 1;
+    else if (projection_repeat_all() && projection_length_ > 1)
+        index = 0;
+    else
+        return 0;
     *selection = (struct projection_selection) {
         projection_entries_[index].uri, projection_entries_[index].meta, index, 0
     };
@@ -706,8 +716,14 @@ static int projection_peek_next(struct projection_selection *selection) {
 }
 
 static int projection_peek_previous(struct projection_selection *selection) {
-    if (!projection_length_ || !projection_index_) return 0;
-    unsigned index = projection_index_ - 1;
+    if (!projection_length_) return 0;
+    unsigned index;
+    if (projection_index_)
+        index = projection_index_ - 1;
+    else if (projection_repeat_all() && projection_length_ > 1)
+        index = projection_length_ - 1;
+    else
+        return 0;
     *selection = (struct projection_selection) {
         projection_entries_[index].uri, projection_entries_[index].meta, index, 0
     };
@@ -1131,7 +1147,8 @@ static int set_play_mode(struct action_event *event)
     }
 
     if (strcmp(mode, "NORMAL") != 0 &&
-        strcmp(mode, "REPEAT_ONE") != 0) {
+        strcmp(mode, "REPEAT_ONE") != 0 &&
+        strcmp(mode, "REPEAT_ALL") != 0) {
         upnp_set_error(
             event, UPNP_TRANSPORT_E_PLAYMODE_NS,
             "Unsupported play mode");
@@ -1141,6 +1158,7 @@ static int set_play_mode(struct action_event *event)
     service_lock();
 
     replace_var(TRANSPORT_VAR_CUR_PLAY_MODE, mode);
+    projection_refresh_actions();
 
     Log_info("transport", "Play mode: %s", mode);
 
@@ -1290,16 +1308,17 @@ static void inform_play_transition_from_output(enum PlayFeedback fb) {
 
         if (transport_state_ == TRANSPORT_PLAYING &&
             mode != NULL &&
-            strcmp(mode, "REPEAT_ONE") == 0) {
+            (strcmp(mode, "REPEAT_ONE") == 0 ||
+             (strcmp(mode, "REPEAT_ALL") == 0 && projection_length_ == 1))) {
 
             Log_info("transport",
-                     "REPEAT_ONE: Seeking to beginning");
+                     "%s: Seeking to beginning", mode);
 
             int repeated = (output_seek(0) == 0);
 
             if (!repeated) {
                 Log_info("transport",
-                         "REPEAT_ONE: Restarting pipeline");
+                         "%s: Restarting pipeline", mode);
 
                 if (output_stop() == 0) {
                     repeated =
@@ -1316,13 +1335,13 @@ static void inform_play_transition_from_output(enum PlayFeedback fb) {
 
                 projection_state_dirty_ = 1; /* timeline discontinuity */
                 Log_info("transport",
-                         "REPEAT_ONE: Restart accepted");
+                         "%s: Restart accepted", mode);
 
                 break;
             }
 
             Log_error("transport",
-                      "REPEAT_ONE: Restart failed");
+                      "%s: Restart failed", mode);
         }
 
         Log_info("gstreamer",

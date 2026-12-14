@@ -1,0 +1,12 @@
+# Native repeat-all (v0.4.3 candidate)
+
+SetPlayMode NewPlayMode=REPEAT_ALL (InstanceID=0) loops the indexed playlist in the renderer, without controller intervention. The value is advertised in AVTransport SCPD and returned by GetTransportSettings and X_GetCurrentMedia.
+
+- Standard NextURI remains the highest-priority next selection, inserted immediately after current when consumed. It is not duplicated on subsequent loops.
+- Otherwise EOS advances to the following indexed entry, wrapping last to first. Manual Next and Previous wrap in both directions for collections of two or more entries. NORMAL and REPEAT_ONE retain their existing boundary rules and standard-next arbitration.
+- Single-entry repeat-all restarts using the existing repeat-one path, preserving playlist revision and advancing state revision for the timeline discontinuity. With no standard slot, manual Next and Previous still return 701.
+- Wrap changes indexed position and increments playlist revision; the history prefix becomes empty at position 1. Entries and metadata are not deleted or copied on wrap. The pending count remains the number of entries after the selection, not the number of future plays.
+- Switching to NORMAL immediately restores finite forward navigation, without stopping the current video. It unloads at the final natural EOS. Stop retains the collection and mode; explicit empty URI unloads it. Idle has no navigation actions even in repeat-all. Mode changes update advertised actions and state revision, not playlist revision.
+- Existing error recovery behavior is unchanged; this is not a fix for fatal media source errors. Cold storage and retry tolerance remain v0.6 scope.
+
+No special Home Assistant component is required for native looping. Actual native Home Assistant repeat-all action interoperability is a separate test. Use the guarded acceptance script with the usual fixture environment, unloaded renderer and competing automations disabled. Native compile and live validation pending.
