@@ -1,12 +1,19 @@
 # Projection renderer changes
 
+## v0.4.2b — current media synchronization candidate (not released)
+
+- Atomic X_GetCurrentMedia and standard multi-field AVTransport getters.
+- Independent evented state revision for control/metadata/timeline changes without position-tick notifications.
+- Correct GetMediaInfo PlayMedium to match the advertised state variable.
+- Native and live acceptance pending.
+
 ## v0.4.2a — playlist reporting candidate (not released)
 
 - Atomic ordered playlist and history-prefix XML snapshots; one-based entry queries.
 - Independent standard NextURI slot and stored metadata reporting.
 - Per-process revision token and incremental LastChange revision notification.
 - Native build, startup readiness, manual navigation and both autonomous playback protocol suites passed on 2026-12-14.
-- Fixed Python HTTP helper/module name collision in the dedicated reporting test; added offline module initialization smoke check to future builds. Dedicated playlist and GENA acceptance still pending.
+- Fixed Python HTTP helper/module name collision in the dedicated reporting test; added offline module initialization smoke check to future builds. Dedicated playlist and GENA acceptance passed on 2026-12-14.
 
 ## v0.4.2s — deployed bench candidate (not released)
 

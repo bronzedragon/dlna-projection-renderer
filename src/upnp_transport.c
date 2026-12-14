@@ -86,6 +86,7 @@ enum {
     TRANSPORT_CMD_X_GET_PLAYLIST,
     TRANSPORT_CMD_X_GET_PLAYLIST_ENTRY,
     TRANSPORT_CMD_X_GET_PLAYBACK_HISTORY,
+    TRANSPORT_CMD_X_GET_CURRENT_MEDIA,
 	TRANSPORT_CMD_COUNT
 };
 
@@ -269,6 +270,7 @@ typedef enum {
     TRANSPORT_VAR_X_PLAYLIST_REVISION,
     TRANSPORT_VAR_AAT_X_PLAYLIST_DOCUMENT,
     TRANSPORT_VAR_AAT_X_PLAYLIST_INDEX,
+    TRANSPORT_VAR_X_STATE_REVISION,
 	TRANSPORT_VAR_COUNT
 } transport_variable_t;
 
@@ -435,6 +437,33 @@ static struct argument arguments_x_get_playback_history[] = {
     { NULL }
 };
 
+/* All output fields are sampled together under the transport lock. */
+static struct argument arguments_x_get_current_media[] = {
+    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
+    { "StateRevision", PARAM_DIR_OUT, TRANSPORT_VAR_X_STATE_REVISION },
+    { "PlaylistRevision", PARAM_DIR_OUT, TRANSPORT_VAR_X_PLAYLIST_REVISION },
+    { "CurrentTransportState", PARAM_DIR_OUT, TRANSPORT_VAR_TRANSPORT_STATE },
+    { "CurrentTransportStatus", PARAM_DIR_OUT, TRANSPORT_VAR_TRANSPORT_STATUS },
+    { "CurrentSpeed", PARAM_DIR_OUT, TRANSPORT_VAR_TRANSPORT_PLAY_SPEED },
+    { "PlayMode", PARAM_DIR_OUT, TRANSPORT_VAR_CUR_PLAY_MODE },
+    { "CurrentURI", PARAM_DIR_OUT, TRANSPORT_VAR_AV_URI },
+    { "CurrentURIMetaData", PARAM_DIR_OUT, TRANSPORT_VAR_AV_URI_META },
+    { "TrackURI", PARAM_DIR_OUT, TRANSPORT_VAR_CUR_TRACK_URI },
+    { "TrackMetaData", PARAM_DIR_OUT, TRANSPORT_VAR_CUR_TRACK_META },
+    { "NrTracks", PARAM_DIR_OUT, TRANSPORT_VAR_NR_TRACKS },
+    { "Track", PARAM_DIR_OUT, TRANSPORT_VAR_CUR_TRACK },
+    { "MediaDuration", PARAM_DIR_OUT, TRANSPORT_VAR_CUR_MEDIA_DUR },
+    { "TrackDuration", PARAM_DIR_OUT, TRANSPORT_VAR_CUR_TRACK_DUR },
+    { "RelTime", PARAM_DIR_OUT, TRANSPORT_VAR_REL_TIME_POS },
+    { "NextURI", PARAM_DIR_OUT, TRANSPORT_VAR_NEXT_AV_URI },
+    { "NextURIMetaData", PARAM_DIR_OUT, TRANSPORT_VAR_NEXT_AV_URI_META },
+    { "Position", PARAM_DIR_OUT, TRANSPORT_VAR_X_PLAYLIST_POSITION },
+    { "TotalCount", PARAM_DIR_OUT, TRANSPORT_VAR_X_PLAYLIST_LENGTH },
+    { "PendingCount", PARAM_DIR_OUT, TRANSPORT_VAR_X_PENDING_COUNT },
+    { "Actions", PARAM_DIR_OUT, TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS },
+    { NULL }
+};
+
 static struct argument *argument_list[] = {
 	[TRANSPORT_CMD_GETCURRENTTRANSPORTACTIONS] = arguments_getcurrenttransportactions,
 	[TRANSPORT_CMD_GETDEVICECAPABILITIES] =     arguments_getdevicecapabilities,
@@ -462,6 +491,7 @@ static struct argument *argument_list[] = {
     [TRANSPORT_CMD_X_GET_PLAYLIST] = arguments_x_get_playlist,
     [TRANSPORT_CMD_X_GET_PLAYLIST_ENTRY] = arguments_x_get_playlist_entry,
     [TRANSPORT_CMD_X_GET_PLAYBACK_HISTORY] = arguments_x_get_playback_history,
+    [TRANSPORT_CMD_X_GET_CURRENT_MEDIA] = arguments_x_get_current_media,
 	[TRANSPORT_CMD_COUNT] =	NULL
 };
 
@@ -473,6 +503,9 @@ static variable_container_t *state_variables_ = NULL;
 /* protects transport_values, and service-specific state */
 
 static pthread_mutex_t transport_mutex;
+/* One invalidation token per locked state mutation, not per playback tick. */
+static guint64 projection_state_revision_;
+static int projection_state_dirty_;
 
 static void service_lock(void)
 {
@@ -487,6 +520,15 @@ static void service_lock(void)
 
 static void service_unlock(void)
 {
+    if (projection_state_dirty_) {
+        char revision[32];
+        ++projection_state_revision_;
+        g_snprintf(revision, sizeof(revision), "%" G_GUINT64_FORMAT,
+                   projection_state_revision_);
+        projection_state_dirty_ = 0;
+        VariableContainer_change(state_variables_, TRANSPORT_VAR_X_STATE_REVISION,
+                                 revision);
+    }
 	struct upnp_last_change_collector *
 		collector = upnp_transport_get_service()->last_change;
 	if (collector) {
@@ -505,31 +547,51 @@ static char has_instance_id(struct action_event *event)
 	return value != NULL;
 }
 
+/* Preserve the advertised output order and return one coherent response.
+ * upnp_add_response copies each value into the SOAP result before unlocking. */
+static int transport_get_outputs(struct action_event *event,
+                                 const struct argument *args) {
+    int rc = 0;
+    service_lock();
+    for (; args->name && rc == 0; ++args) {
+        if (args->direction == PARAM_DIR_OUT)
+            rc = upnp_add_response(event, args->name,
+                VariableContainer_get(state_variables_, args->statevar, NULL));
+    }
+    service_unlock();
+    return rc;
+}
+
 static int get_media_info(struct action_event *event)
 {
-	if (!has_instance_id(event)) {
-		return -1;
-	}
-
-	upnp_append_variable(event, TRANSPORT_VAR_NR_TRACKS, "NrTracks");
-	upnp_append_variable(event, TRANSPORT_VAR_CUR_MEDIA_DUR,
-			     "MediaDuration");
-	upnp_append_variable(event, TRANSPORT_VAR_AV_URI, "CurrentURI");
-	upnp_append_variable(event, TRANSPORT_VAR_AV_URI_META,
-			     "CurrentURIMetaData");
-	upnp_append_variable(event, TRANSPORT_VAR_NEXT_AV_URI, "NextURI");
-	upnp_append_variable(event, TRANSPORT_VAR_NEXT_AV_URI_META,
-			     "NextURIMetaData");
-	upnp_append_variable(event, TRANSPORT_VAR_REC_MEDIA, "PlayMedium");
-	upnp_append_variable(event, TRANSPORT_VAR_REC_MEDIUM, "RecordMedium");
-	upnp_append_variable(event, TRANSPORT_VAR_REC_MEDIUM_WR_STATUS,
-			     "WriteStatus");
-	return 0;
+    if (!has_instance_id(event)) return -1;
+    return transport_get_outputs(event, arguments_getmediainfo);
 }
 
 // Replace given variable without sending an state-change event.
 static int replace_var(transport_variable_t varnum, const char *new_value) {
-	return VariableContainer_change(state_variables_, varnum, new_value);
+    int changed = VariableContainer_change(state_variables_, varnum, new_value);
+    if (changed) {
+        switch (varnum) {
+        case TRANSPORT_VAR_TRANSPORT_STATE:
+        case TRANSPORT_VAR_TRANSPORT_STATUS:
+        case TRANSPORT_VAR_TRANSPORT_PLAY_SPEED:
+        case TRANSPORT_VAR_CUR_PLAY_MODE:
+        case TRANSPORT_VAR_AV_URI:
+        case TRANSPORT_VAR_AV_URI_META:
+        case TRANSPORT_VAR_CUR_TRACK_URI:
+        case TRANSPORT_VAR_CUR_TRACK_META:
+        case TRANSPORT_VAR_CUR_TRACK_DUR:
+        case TRANSPORT_VAR_CUR_MEDIA_DUR:
+        case TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS:
+        case TRANSPORT_VAR_X_PLAYLIST_REVISION:
+            projection_state_dirty_ = 1;
+            break;
+        default:
+            break;
+        }
+    }
+    return changed;
 }
 
 static const char *get_var(transport_variable_t varnum) {
@@ -822,6 +884,11 @@ static int x_get_playback_history(struct action_event *event) {
     return projection_report(event, 1);
 }
 
+static int x_get_current_media(struct action_event *event) {
+    if (!projection_validate_instance(event)) return -1;
+    return transport_get_outputs(event, arguments_x_get_current_media);
+}
+
 static int x_get_playlist_entry(struct action_event *event) {
     if (!projection_validate_instance(event)) return -1;
     const char *arg = upnp_get_string(event, "Index");
@@ -1018,46 +1085,20 @@ static int set_next_avtransport_uri(struct action_event *event) {
 
 static int get_transport_info(struct action_event *event)
 {
-	if (!has_instance_id(event)) {
-		return -1;
-	}
-
-	upnp_append_variable(event, TRANSPORT_VAR_TRANSPORT_STATE,
-			     "CurrentTransportState");
-	upnp_append_variable(event, TRANSPORT_VAR_TRANSPORT_STATUS,
-			     "CurrentTransportStatus");
-	upnp_append_variable(event, TRANSPORT_VAR_TRANSPORT_PLAY_SPEED,
-			     "CurrentSpeed");
-	return 0;
+    if (!has_instance_id(event)) return -1;
+    return transport_get_outputs(event, arguments_gettransportinfo);
 }
 
 static int get_current_transportactions(struct action_event *event)
 {
-	if (!has_instance_id(event)) {
-		return -1;
-	}
-
-	upnp_append_variable(event, TRANSPORT_VAR_CUR_TRANSPORT_ACTIONS,
-			     "Actions");
-	return 0;
+    if (!has_instance_id(event)) return -1;
+    return transport_get_outputs(event, arguments_getcurrenttransportactions);
 }
 
-static int get_transport_settings(
-    struct action_event *event)
+static int get_transport_settings(struct action_event *event)
 {
-    if (!has_instance_id(event)) {
-        return -1;
-    }
-
-    upnp_append_variable(
-        event, TRANSPORT_VAR_CUR_PLAY_MODE,
-        "PlayMode");
-
-    upnp_append_variable(
-        event, TRANSPORT_VAR_CUR_REC_QUAL_MODE,
-        "RecQualityMode");
-
-    return 0;
+    if (!has_instance_id(event)) return -1;
+    return transport_get_outputs(event, arguments_gettransportsettings);
 }
 
 static int set_play_mode(struct action_event *event)
@@ -1161,22 +1202,8 @@ static void *thread_update_track_time(void *userdata) {
 
 static int get_position_info(struct action_event *event)
 {
-	if (!has_instance_id(event)) {
-		return -1;
-	}
-
-	upnp_append_variable(event, TRANSPORT_VAR_CUR_TRACK, "Track");
-	upnp_append_variable(event, TRANSPORT_VAR_CUR_TRACK_DUR,
-			     "TrackDuration");
-	upnp_append_variable(event, TRANSPORT_VAR_CUR_TRACK_META,
-			     "TrackMetaData");
-	upnp_append_variable(event, TRANSPORT_VAR_CUR_TRACK_URI, "TrackURI");
-	upnp_append_variable(event, TRANSPORT_VAR_REL_TIME_POS, "RelTime");
-	upnp_append_variable(event, TRANSPORT_VAR_ABS_TIME_POS, "AbsTime");
-	upnp_append_variable(event, TRANSPORT_VAR_REL_CTR_POS, "RelCount");
-	upnp_append_variable(event, TRANSPORT_VAR_ABS_CTR_POS, "AbsCount");
-
-	return 0;
+    if (!has_instance_id(event)) return -1;
+    return transport_get_outputs(event, arguments_getpositioninfo);
 }
 
 static int get_device_caps(struct action_event *event)
@@ -1287,6 +1314,7 @@ static void inform_play_transition_from_output(enum PlayFeedback fb) {
                     TRANSPORT_VAR_REL_TIME_POS,
                     kZeroTime);
 
+                projection_state_dirty_ = 1; /* timeline discontinuity */
                 Log_info("transport",
                          "REPEAT_ONE: Restart accepted");
 
@@ -1488,6 +1516,7 @@ static int seek(struct action_event *event)
 			// TRANSITION mode ?
 			// (gstreamer will go into PAUSE, then PLAYING)
 			replace_var(TRANSPORT_VAR_REL_TIME_POS, target);
+            projection_state_dirty_ = 1; /* explicit seek, even at same position */
 		}
 		service_unlock();
 	}
@@ -1522,6 +1551,7 @@ static struct action transport_actions[] = {
     [TRANSPORT_CMD_X_GET_PLAYLIST] = {"X_GetPlaylist", x_get_playlist},
     [TRANSPORT_CMD_X_GET_PLAYLIST_ENTRY] = {"X_GetPlaylistEntry", x_get_playlist_entry},
     [TRANSPORT_CMD_X_GET_PLAYBACK_HISTORY] = {"X_GetPlaybackHistory", x_get_playback_history},
+    [TRANSPORT_CMD_X_GET_CURRENT_MEDIA] = {"X_GetCurrentMedia", x_get_current_media},
 	[TRANSPORT_CMD_COUNT] =                  {NULL, NULL}
 };
 
@@ -1615,6 +1645,8 @@ struct service *upnp_transport_get_service(void) {
          EV_NO, DATATYPE_STRING, NULL, NULL},
         {TRANSPORT_VAR_AAT_X_PLAYLIST_INDEX, "A_ARG_TYPE_X_PlaylistIndex", "0",
          EV_NO, DATATYPE_UI4, NULL, NULL},
+        {TRANSPORT_VAR_X_STATE_REVISION, "X_StateRevision", "0",
+         EV_NO, DATATYPE_STRING, NULL, NULL},
 		{TRANSPORT_VAR_COUNT, NULL, NULL, EV_NO, DATATYPE_UNKNOWN, NULL, NULL }
 	};
 

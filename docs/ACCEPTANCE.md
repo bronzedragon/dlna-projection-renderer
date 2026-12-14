@@ -45,3 +45,7 @@ Seven actual GStreamer EOS messages corroborate both autonomous suites. All tran
 ## v0.4.2a candidate regression (2026-12-14)
 
 Engine commit ab1b11a passed native ARM64 compilation, collector regression, navigation SCPD, checksum verification, versioned deployment and five consecutive readiness probes. The manual navigation suite and both full-length autonomous protocol suites passed on the same process with no automatic restarts. The dedicated playlist/GENA test failed before making any SOAP requests because its helper named http shadowed Python's http module. The helper is renamed http_request and future builds execute an offline module-initialization smoke check in addition to syntax compilation. The renderer binary is unchanged by the test-only correction. Dedicated reporting, revision and GENA acceptance remain pending, along with physical checks and journal corroboration for this candidate.
+
+## v0.4.2a playlist reporting acceptance (2026-12-14)
+
+Dedicated live API test at test commit 78316c9 passed: initial GENA revision, stored metadata round trip and ordered snapshot/entry/history checks, independent standard slot, every expected mutation notification, invalid/no-op/read-only revision stability and final unload/process continuity. Combined with earlier native build and playback suites on engine commit ab1b11a, v0.4.2a is the protocol-accepted bench candidate. Physical checks, near-EOS navigation, and reboot persistence remain separate; earlier intermittent SIGSEGV remains deferred.
