@@ -1,5 +1,12 @@
 # Projection renderer changes
 
+## v0.4.2a — playlist reporting candidate (not released)
+
+- Atomic ordered playlist and history-prefix XML snapshots; one-based entry queries.
+- Independent standard NextURI slot and stored metadata reporting.
+- Per-process revision token and incremental LastChange revision notification.
+- Guarded live snapshot and GENA regression. Native and live acceptance pending.
+
 ## v0.4.2s — deployed bench candidate (not released)
 
 - Preserve action-specific error codes in upnp_set_error instead of replacing them with 501.

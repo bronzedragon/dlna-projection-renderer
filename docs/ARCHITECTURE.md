@@ -36,3 +36,7 @@ v0.4.2a should expose an atomic bounded snapshot with ordered entries, selected 
 The current EOS-driven path avoids the previously problematic about-to-finish callback. The transport mutex protects state mutations. Future preloading must copy selected URI and metadata under lock, release the lock for decoder/network work, then validate the selection or generation before committing. Avoid blocking GStreamer calls while holding locks needed by callbacks. Handle stale EOS/error events, concurrent Stop/Next, metadata updates and failures explicitly. No new concurrency model is implemented by this document.
 
 See [TRANSITIONS.md](TRANSITIONS.md) for the proposed persistent GPU output design.
+
+## v0.4.2a reporting implementation (candidate)
+
+See [PLAYLIST_API.md](PLAYLIST_API.md) for the implemented XML response contract, per-process revision, history prefix semantics and report size cap. The API uses the transport mutex for a coherent stored-session snapshot and does not modify playback. Native and live validation are pending.

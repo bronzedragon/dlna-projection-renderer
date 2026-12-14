@@ -26,3 +26,9 @@ The 4 MiB cap limits individual reports; it is not a global bound on all concurr
 ## Testing
 
 Native build, read-only reporting regression, explicit GENA subscription/delta validation, live navigation and natural EOS tests remain required. No production release or Home Assistant custom integration is claimed.
+
+Run from the repository root with local fixture environment configured, competing controllers disabled and the v0.4.2a candidate deployed and unloaded:
+
+    scripts/acceptance-playlist.sh --execute
+
+This suite performs stopped-session mutations, tests metadata escaping, checks read-only/fault/no-op revision stability, and creates an actual temporary local IPv4 GENA callback server. It does not play video and leaves the renderer idle on success. On failure it preserves the session and removes the test subscription. Then run the existing navigation and natural/repeat suites on the same candidate. The tests require no extra Python dependencies.

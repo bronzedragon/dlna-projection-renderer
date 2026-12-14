@@ -16,7 +16,7 @@ Status as of 2026-12-14. This is a development plan, not a release announcement.
 | v0.4.2 | Indexed navigation, retained history, non-destructive lookup | ARM64 compiled; first deployment blocked by LastChange assertion |
 | v0.4.2r | Recovery candidate: LastChange capacity and readiness regression | Native collector test and startup passed; navigation fault found |
 | v0.4.2s | Preserve action-specific SOAP error codes | Deployed; native build, live navigation and autonomous EOS/repeat protocol tests passed; remaining hardware checks pending |
-| v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Planned |
+| v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Implemented; native/live validation pending |
 | v0.4.2b | Current media reporting and state synchronization | Planned |
 | v0.4.3 | Repeat all | Planned |
 | v0.4.4 | Shuffle | Planned |
