@@ -17,7 +17,7 @@ Status as of 2026-12-14. This is a development plan, not a release announcement.
 | v0.4.2r | Recovery candidate: LastChange capacity and readiness regression | Native collector test and startup passed; navigation fault found |
 | v0.4.2s | Preserve action-specific SOAP error codes | Prior bench candidate; native build, live navigation and autonomous EOS/repeat protocol tests passed; retained for rollback |
 | v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Deployed; native build, playback regressions and dedicated playlist/GENA acceptance passed |
-| v0.4.2b | Current media reporting and state synchronization | Implemented; native/live validation pending |
+| v0.4.2b | Current media reporting and state synchronization | Deployed; build, initial snapshot and GENA passed; playback retry pending after HTTP source failure |
 | v0.4.3 | Repeat all | Planned |
 | v0.4.4 | Shuffle | Planned |
 | v0.4.5 | Controller playlist transfer | Planned |

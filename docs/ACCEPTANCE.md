@@ -49,3 +49,7 @@ Engine commit ab1b11a passed native ARM64 compilation, collector regression, nav
 ## v0.4.2a playlist reporting acceptance (2026-12-14)
 
 Dedicated live API test at test commit 78316c9 passed: initial GENA revision, stored metadata round trip and ordered snapshot/entry/history checks, independent standard slot, every expected mutation notification, invalid/no-op/read-only revision stability and final unload/process continuity. Combined with earlier native build and playback suites on engine commit ab1b11a, v0.4.2a is the protocol-accepted bench candidate. Physical checks, near-EOS navigation, and reboot persistence remain separate; earlier intermittent SIGSEGV remains deferred.
+
+## v0.4.2b initial acceptance (2026-12-14)
+
+Native ARM64 build 291817b, collector regression, Python initialization, reporting SCPD and deployment readiness passed. Initial idle snapshot, legacy consistency, GENA, loaded media and independent slot checks passed. The timing test failed after a GStreamer HTTP source/typefinding error; diagnostics confirmed both legacy and vendor timing fields remained at zero with stale PLAYING/OK and a responsive process. Remaining current-media checks and playback regressions are pending. See KNOWN_ISSUES.md for the error handling gap. No renderer code change or timeout relaxation was made on this evidence.
