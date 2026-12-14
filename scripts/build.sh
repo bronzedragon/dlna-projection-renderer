@@ -30,6 +30,12 @@ git -C "$ROOT" archive "$commit" | tar -x -C "$out/source"
     make check
     bash tests/test-last-change.sh
     python3 -m compileall -q tests
+    # Execute module-level definitions without calling the live test or using the network.
+    env RENDERER_URL=http://127.0.0.1:9 \
+        MEDIA_URL_A=http://example.invalid/a.mp4 \
+        MEDIA_URL_B=http://example.invalid/b.mp4 \
+        MEDIA_URL_C=http://example.invalid/c.mp4 \
+        python3 -c 'import runpy; import http.server; m = runpy.run_path("tests/test-playlist-reporting.py"); assert issubclass(m["Callback"], http.server.BaseHTTPRequestHandler); assert callable(m["http_request"]); print("PASS: playlist test import and callback definitions")'
     test -x src/gmediarender
     src/gmediarender --dump-transport-scpd > "$out/transport.xml"
     python3 - "$out/transport.xml" <<'PY'

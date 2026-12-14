@@ -25,7 +25,7 @@ The 4 MiB cap limits individual reports; it is not a global bound on all concurr
 
 ## Testing
 
-Native build, read-only reporting regression, explicit GENA subscription/delta validation, live navigation and natural EOS tests remain required. No production release or Home Assistant custom integration is claimed.
+Native build, live navigation and natural EOS/repeat protocol regressions passed on 2026-12-14. Dedicated read-only reporting and GENA subscription/delta acceptance remain pending after correcting a Python test initialization error. No production release or Home Assistant custom integration is claimed.
 
 Run from the repository root with local fixture environment configured, competing controllers disabled and the v0.4.2a candidate deployed and unloaded:
 

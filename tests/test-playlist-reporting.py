@@ -37,7 +37,7 @@ def require(condition, label):
         raise RuntimeError(label)
 
 
-def http(method, path, headers=None, body=None):
+def http_request(method, path, headers=None, body=None):
     conn = http.client.HTTPConnection(URL.hostname, URL.port, timeout=10)
     try:
         conn.request(method, path, body=body, headers=headers or {})
@@ -53,7 +53,7 @@ def soap(action, fault=None, instance="0", **kwargs):
     command = ET.SubElement(body, f"{{{AVT}}}{action}")
     for name, value in dict(InstanceID=instance, **kwargs).items():
         ET.SubElement(command, name).text = str(value)
-    status, _, data = http("POST", CONTROL, {
+    status, _, data = http_request("POST", CONTROL, {
         "Content-Type": 'text/xml; charset="utf-8"',
         "SOAPACTION": f'"{AVT}#{action}"'
     }, ET.tostring(envelope, encoding="utf-8"))
@@ -164,7 +164,7 @@ def run():
     thread.start()
     sid = None
     try:
-        status, headers, _ = http("SUBSCRIBE", EVENT, {
+        status, headers, _ = http_request("SUBSCRIBE", EVENT, {
             "CALLBACK": f"<http://{host}:{server.server_port}/notify>",
             "NT": "upnp:event", "TIMEOUT": "Second-300"
         })
@@ -214,7 +214,7 @@ def run():
     finally:
         if sid:
             try:
-                http("UNSUBSCRIBE", EVENT, {"SID": sid})
+                http_request("UNSUBSCRIBE", EVENT, {"SID": sid})
             except OSError:
                 pass
         server.shutdown()

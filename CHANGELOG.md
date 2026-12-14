@@ -5,7 +5,8 @@
 - Atomic ordered playlist and history-prefix XML snapshots; one-based entry queries.
 - Independent standard NextURI slot and stored metadata reporting.
 - Per-process revision token and incremental LastChange revision notification.
-- Guarded live snapshot and GENA regression. Native and live acceptance pending.
+- Native build, startup readiness, manual navigation and both autonomous playback protocol suites passed on 2026-12-14.
+- Fixed Python HTTP helper/module name collision in the dedicated reporting test; added offline module initialization smoke check to future builds. Dedicated playlist and GENA acceptance still pending.
 
 ## v0.4.2s — deployed bench candidate (not released)
 

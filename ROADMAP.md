@@ -15,8 +15,8 @@ Status as of 2026-12-14. This is a development plan, not a release announcement.
 | v0.4.1b | Initial reliability investigation | Not reproduced; investigation deferred, non-blocking; no corrective patch |
 | v0.4.2 | Indexed navigation, retained history, non-destructive lookup | ARM64 compiled; first deployment blocked by LastChange assertion |
 | v0.4.2r | Recovery candidate: LastChange capacity and readiness regression | Native collector test and startup passed; navigation fault found |
-| v0.4.2s | Preserve action-specific SOAP error codes | Deployed; native build, live navigation and autonomous EOS/repeat protocol tests passed; remaining hardware checks pending |
-| v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Implemented; native/live validation pending |
+| v0.4.2s | Preserve action-specific SOAP error codes | Prior bench candidate; native build, live navigation and autonomous EOS/repeat protocol tests passed; retained for rollback |
+| v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Deployed; native build and playback regressions passed; dedicated reporting/GENA test retry pending |
 | v0.4.2b | Current media reporting and state synchronization | Planned |
 | v0.4.3 | Repeat all | Planned |
 | v0.4.4 | Shuffle | Planned |
@@ -60,4 +60,4 @@ Keep OS image lifecycle separate from engine development. The intended appliance
 
 ## Immediate priority
 
-Complete remaining v0.4.2s hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md), then proceed to v0.4.2a playlist reporting. Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
+Complete v0.4.2a dedicated playlist/GENA acceptance and remaining hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md), then proceed to v0.4.2b. Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
