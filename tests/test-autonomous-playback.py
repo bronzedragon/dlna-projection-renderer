@@ -114,15 +114,87 @@ def repeat():
     idle("Repeat suite leaves renderer unloaded")
 
 
+def current():
+    return fields("X_GetCurrentMedia")
+
+
+def require(condition, label):
+    if not condition:
+        raise RuntimeError(label)
+
+
+def repeat_all():
+    idle("Start unloaded")
+    soap("SetPlayMode", NewPlayMode="REPEAT_ALL")
+    require(fields("GetTransportSettings")["PlayMode"] == "REPEAT_ALL", "Mode not accepted")
+    soap("SetAVTransportURI", CurrentURI=A, CurrentURIMetaData=meta(A))
+    check("Single entry manual boundary", A, 1, 1, 0, "STOPPED", ["PLAY"])
+    soap("Next", expected_error=701)
+    soap("Previous", expected_error=701)
+    soap("X_AppendPlaylistURI", NextURI=C, NextURIMetaData=meta(C))
+    soap("SetNextAVTransportURI", NextURI=B, NextURIMetaData=meta(B))
+    before = current()
+    soap("Previous")
+    check("Previous wraps first to last", C, 2, 2, 0, "STOPPED", ["PLAY", "NEXT", "PREVIOUS"], B)
+    # Standard slot has priority over wrap even when current is the last item.
+    soap("Next")
+    check("Standard slot inserted after last", B, 3, 3, 0, "STOPPED", ["PLAY", "NEXT", "PREVIOUS"])
+    soap("Next")
+    check("Next wraps last to first", A, 1, 3, 2, "STOPPED", ["PLAY", "NEXT", "PREVIOUS"])
+    require(int(current()["PlaylistRevision"]) == int(before["PlaylistRevision"])+3,
+            "Manual wrap revision count")
+    # Rebuild the intended A / B / C sequence for autonomous arbitration.
+    soap("SetAVTransportURI", CurrentURI=A, CurrentURIMetaData=meta(A))
+    soap("X_AppendPlaylistURI", NextURI=C, NextURIMetaData=meta(C))
+    soap("SetNextAVTransportURI", NextURI=B, NextURIMetaData=meta(B))
+    soap("Play", Speed=1)
+    actions = playing + ["NEXT", "PREVIOUS"]
+    wait_end(A, B, "Repeat-all standard slot A -> B")
+    check("Slot inserted once", B, 2, 3, 1, "PLAYING", actions)
+    wait_end(B, C, "Repeat-all internal B -> C")
+    check("Last item retains collection", C, 3, 3, 0, "PLAYING", actions)
+    before = current()
+    wait_end(C, A, "Repeat-all autonomous wrap C -> A")
+    check("Wrap restores first entry", A, 1, 3, 2, "PLAYING", actions)
+    after = current()
+    require(int(after["PlaylistRevision"]) == int(before["PlaylistRevision"])+1,
+            "Autonomous wrap revision")
+    require(int(after["StateRevision"]) > int(before["StateRevision"]), "Wrap state revision")
+    soap("Stop")
+    check("Stop retains repeat-all collection", A, 1, 3, 2, "STOPPED", ["PLAY", "NEXT", "PREVIOUS"])
+    soap("Previous")
+    check("Stopped Previous wraps to last", C, 3, 3, 0, "STOPPED", ["PLAY", "NEXT", "PREVIOUS"])
+    before = current()
+    soap("SetPlayMode", NewPlayMode="NORMAL")
+    check("NORMAL restores final boundary", C, 3, 3, 0, "STOPPED", ["PLAY", "PREVIOUS"])
+    require(current()["PlaylistRevision"] == before["PlaylistRevision"], "Mode changed playlist revision")
+    soap("Next", expected_error=701)
+    soap("Play", Speed=1)
+    wait_end(C, "", "NORMAL terminal EOS after repeat-all")
+    idle("Multi-entry loop unloaded")
+    soap("SetPlayMode", NewPlayMode="REPEAT_ALL")
+    soap("SetAVTransportURI", CurrentURI=A, CurrentURIMetaData=meta(A))
+    soap("Play", Speed=1)
+    before = current()
+    wait_end(A, A, "Single-entry repeat-all restart", repeat=True)
+    check("Single entry retained", A, 1, 1, 0, "PLAYING", playing)
+    after = current()
+    require(after["PlaylistRevision"] == before["PlaylistRevision"], "Single repeat mutated playlist")
+    require(int(after["StateRevision"]) > int(before["StateRevision"]), "Single repeat state revision")
+    soap("SetPlayMode", NewPlayMode="NORMAL")
+    wait_end(A, "", "Single-entry NORMAL terminal EOS")
+    idle("Repeat-all suite leaves renderer unloaded")
+
+
 def main():
     global initial
-    if len(sys.argv) != 2 or sys.argv[1] not in ("natural", "repeat"):
-        raise SystemExit("Usage: test-autonomous-playback.py natural|repeat")
+    if len(sys.argv) != 2 or sys.argv[1] not in ("natural", "repeat", "repeat-all"):
+        raise SystemExit("Usage: test-autonomous-playback.py natural|repeat|repeat-all")
     initial = proc()
     print(initial, flush=True)
     if "MainPID=0" in initial:
         raise RuntimeError("Renderer has no running process")
-    {"natural": natural, "repeat": repeat}[sys.argv[1]]()
+    {"natural": natural, "repeat": repeat, "repeat-all": repeat_all}[sys.argv[1]]()
     identity()
     print("PASS: autonomous playback suite; process and invocation unchanged", flush=True)
 

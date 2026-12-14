@@ -46,6 +46,11 @@ required = {"Next", "Previous", "X_GetPlaylistPosition", "X_GetPlaylist", "X_Get
 if not required <= names:
     raise SystemExit("FAIL: missing expected navigation actions")
 print("PASS: navigation and reporting SCPD")
+mode = next((v for v in root.findall(".//{*}stateVariable")
+             if v.findtext("{*}name") == "CurrentPlayMode"), None)
+if mode is None or not {"NORMAL", "REPEAT_ONE", "REPEAT_ALL"} <= {v.text for v in mode.findall(".//{*}allowedValue")}:
+    raise SystemExit("FAIL: repeat-all not advertised")
+print("PASS: repeat-all SCPD")
 PY
 ) 2>&1 | tee "$out/build.log"
 install -m0755 "$out/source/src/gmediarender" "$out/gmediarender"
