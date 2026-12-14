@@ -83,6 +83,9 @@ enum {
     TRANSPORT_CMD_X_CLEAR_PLAYLIST,
     TRANSPORT_CMD_X_GET_PLAYLIST_INFO,
     TRANSPORT_CMD_X_GET_PLAYLIST_POSITION,
+    TRANSPORT_CMD_X_GET_PLAYLIST,
+    TRANSPORT_CMD_X_GET_PLAYLIST_ENTRY,
+    TRANSPORT_CMD_X_GET_PLAYBACK_HISTORY,
 	TRANSPORT_CMD_COUNT
 };
 
@@ -263,6 +266,9 @@ typedef enum {
     TRANSPORT_VAR_X_PENDING_COUNT,
     TRANSPORT_VAR_X_PLAYLIST_POSITION,
     TRANSPORT_VAR_X_PLAYLIST_LENGTH,
+    TRANSPORT_VAR_X_PLAYLIST_REVISION,
+    TRANSPORT_VAR_AAT_X_PLAYLIST_DOCUMENT,
+    TRANSPORT_VAR_AAT_X_PLAYLIST_INDEX,
 	TRANSPORT_VAR_COUNT
 } transport_variable_t;
 
@@ -408,6 +414,27 @@ static struct argument arguments_x_get_playlist_position[] = {
     { NULL }
 };
 
+static struct argument arguments_x_get_playlist[] = {
+    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
+    { "Revision", PARAM_DIR_OUT, TRANSPORT_VAR_X_PLAYLIST_REVISION },
+    { "Playlist", PARAM_DIR_OUT, TRANSPORT_VAR_AAT_X_PLAYLIST_DOCUMENT },
+    { NULL }
+};
+static struct argument arguments_x_get_playlist_entry[] = {
+    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
+    { "Index", PARAM_DIR_IN, TRANSPORT_VAR_AAT_X_PLAYLIST_INDEX },
+    { "Revision", PARAM_DIR_OUT, TRANSPORT_VAR_X_PLAYLIST_REVISION },
+    { "URI", PARAM_DIR_OUT, TRANSPORT_VAR_AV_URI },
+    { "URIMetaData", PARAM_DIR_OUT, TRANSPORT_VAR_AV_URI_META },
+    { NULL }
+};
+static struct argument arguments_x_get_playback_history[] = {
+    { "InstanceID", PARAM_DIR_IN, TRANSPORT_VAR_AAT_INSTANCE_ID },
+    { "Revision", PARAM_DIR_OUT, TRANSPORT_VAR_X_PLAYLIST_REVISION },
+    { "History", PARAM_DIR_OUT, TRANSPORT_VAR_AAT_X_PLAYLIST_DOCUMENT },
+    { NULL }
+};
+
 static struct argument *argument_list[] = {
 	[TRANSPORT_CMD_GETCURRENTTRANSPORTACTIONS] = arguments_getcurrenttransportactions,
 	[TRANSPORT_CMD_GETDEVICECAPABILITIES] =     arguments_getdevicecapabilities,
@@ -432,6 +459,9 @@ static struct argument *argument_list[] = {
     [TRANSPORT_CMD_X_CLEAR_PLAYLIST] = arguments_x_clear_playlist,
     [TRANSPORT_CMD_X_GET_PLAYLIST_INFO] = arguments_x_get_playlist_info,
     [TRANSPORT_CMD_X_GET_PLAYLIST_POSITION] = arguments_x_get_playlist_position,
+    [TRANSPORT_CMD_X_GET_PLAYLIST] = arguments_x_get_playlist,
+    [TRANSPORT_CMD_X_GET_PLAYLIST_ENTRY] = arguments_x_get_playlist_entry,
+    [TRANSPORT_CMD_X_GET_PLAYBACK_HISTORY] = arguments_x_get_playback_history,
 	[TRANSPORT_CMD_COUNT] =	NULL
 };
 
@@ -521,6 +551,7 @@ struct projection_playlist_entry {
 static struct projection_playlist_entry projection_entries_[PROJECTION_MAX_ENTRIES];
 static unsigned projection_length_;
 static unsigned projection_index_; /* zero-based; valid only when length > 0 */
+static guint64 projection_revision_; /* per service lifetime; zero at startup */
 
 static void projection_refresh_actions(void);
 
@@ -530,6 +561,15 @@ static unsigned projection_pending_count(void) {
 
 static int projection_has_standard_next(void) {
     return *get_var(TRANSPORT_VAR_NEXT_AV_URI) != '\0';
+}
+
+/* Called once per logical playlist mutation, while holding service_lock().
+ * The revision is a decimal string to avoid UPnP ui4 truncation. */
+static void projection_bump_revision(void) {
+    char revision[32];
+    ++projection_revision_;
+    g_snprintf(revision, sizeof(revision), "%" G_GUINT64_FORMAT, projection_revision_);
+    replace_var(TRANSPORT_VAR_X_PLAYLIST_REVISION, revision);
 }
 
 static void projection_update_counts(void) {
@@ -560,9 +600,11 @@ static void projection_append_entry(const char *uri, const char *meta) {
 /* X_ClearPlaylist clears forward entries only; history/current and the
  * independent standard NextURI slot remain available. */
 static void projection_clear_playlist(void) {
+    const int changed = projection_pending_count() != 0;
     while (projection_pending_count())
         projection_free_entry(&projection_entries_[--projection_length_]);
     projection_update_counts();
+    if (changed) projection_bump_revision();
 }
 
 static void projection_clear_session(void) {
@@ -629,6 +671,7 @@ static void projection_commit_selection(const struct projection_selection *selec
     }
     projection_index_ = selection->index;
     projection_update_counts();
+    projection_bump_revision();
 }
 
 static int projection_validate_instance(struct action_event *event) {
@@ -679,6 +722,7 @@ static int x_append_playlist_uri(struct action_event *event) {
     } else {
         projection_append_entry(uri, meta);
         projection_update_counts();
+        projection_bump_revision();
         Log_info("transport", "PLAYLIST: Appended; pending=%u",
                  projection_pending_count());
     }
@@ -705,9 +749,99 @@ static int x_get_playlist_info(struct action_event *event) {
 
 static int x_get_playlist_position(struct action_event *event) {
     if (!projection_validate_instance(event)) return -1;
-    upnp_append_variable(event, TRANSPORT_VAR_X_PLAYLIST_POSITION, "Position");
-    upnp_append_variable(event, TRANSPORT_VAR_X_PLAYLIST_LENGTH, "TotalCount");
-    return 0;
+    service_lock();
+    int rc = upnp_add_response(event, "Position", get_var(TRANSPORT_VAR_X_PLAYLIST_POSITION));
+    if (rc == 0)
+        rc = upnp_add_response(event, "TotalCount", get_var(TRANSPORT_VAR_X_PLAYLIST_LENGTH));
+    service_unlock();
+    return rc;
+}
+
+/* Full documents are deliberately capped before SOAP serialization, to avoid
+ * unbounded allocation on the appliance. For larger sessions clients can
+ * read individual entries and compare the revision on every response. */
+#define PROJECTION_MAX_REPORT_BYTES (4u * 1024u * 1024u)
+
+static void projection_report_value(GString *doc, const char *name, const char *value) {
+    char *escaped = g_markup_escape_text(value, -1);
+    g_string_append_printf(doc, "<%s>%s</%s>", name, escaped, name);
+    g_free(escaped);
+}
+
+static void projection_report_entry(GString *doc, unsigned index) {
+    const struct projection_playlist_entry *entry = &projection_entries_[index];
+    const char *role = index < projection_index_ ? "history" :
+                       index == projection_index_ ? "current" : "pending";
+    g_string_append_printf(doc, "<Entry index=\"%u\" role=\"%s\">", index + 1, role);
+    projection_report_value(doc, "URI", entry->uri);
+    projection_report_value(doc, "URIMetaData", entry->meta);
+    g_string_append(doc, "</Entry>");
+}
+
+/* A report holds one coherent snapshot of the stored session, not live
+ * stream metadata or an audit of actual playback. Never call the locking
+ * upnp_append_variable helper while holding the transport mutex. */
+static int projection_report(struct action_event *event, int history_only) {
+    if (!projection_validate_instance(event)) return -1;
+    service_lock();
+    const char *root = history_only ? "History" : "Playlist";
+    const char *revision = get_var(TRANSPORT_VAR_X_PLAYLIST_REVISION);
+    GString *doc = g_string_new(NULL);
+    unsigned position = projection_length_ ? projection_index_ + 1 : 0;
+    unsigned history = projection_length_ ? projection_index_ : 0;
+    g_string_append_printf(doc,
+        "<%s version=\"1\" revision=\"%s\" position=\"%u\" totalCount=\"%u\" pendingCount=\"%u\" historyCount=\"%u\">",
+        root, revision, position, projection_length_, projection_pending_count(), history);
+    if (!history_only) {
+        g_string_append(doc, "<StandardNext>");
+        projection_report_value(doc, "URI", get_var(TRANSPORT_VAR_NEXT_AV_URI));
+        projection_report_value(doc, "URIMetaData", get_var(TRANSPORT_VAR_NEXT_AV_URI_META));
+        g_string_append(doc, "</StandardNext>");
+    }
+    unsigned count = history_only ? history : projection_length_;
+    for (unsigned i = 0; i < count && doc->len <= PROJECTION_MAX_REPORT_BYTES; ++i)
+        projection_report_entry(doc, i);
+    g_string_append_printf(doc, "</%s>", root);
+    int rc = -1;
+    if (doc->len > PROJECTION_MAX_REPORT_BYTES) {
+        upnp_set_error(event, 501, "Playlist report too large; use X_GetPlaylistEntry");
+    } else {
+        rc = upnp_add_response(event, "Revision", revision);
+        if (rc == 0) rc = upnp_add_response(event, root, doc->str);
+    }
+    g_string_free(doc, TRUE);
+    service_unlock();
+    return rc;
+}
+
+static int x_get_playlist(struct action_event *event) {
+    return projection_report(event, 0);
+}
+
+static int x_get_playback_history(struct action_event *event) {
+    return projection_report(event, 1);
+}
+
+static int x_get_playlist_entry(struct action_event *event) {
+    if (!projection_validate_instance(event)) return -1;
+    const char *arg = upnp_get_string(event, "Index");
+    if (!arg || !*arg || strlen(arg) > 10 || strspn(arg, "0123456789") != strlen(arg)) {
+        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Invalid playlist index");
+        return -1;
+    }
+    guint64 index = g_ascii_strtoull(arg, NULL, 10);
+    service_lock();
+    int rc = -1;
+    if (index == 0 || index > projection_length_) {
+        upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Playlist index out of range");
+    } else {
+        const struct projection_playlist_entry *entry = &projection_entries_[index - 1];
+        rc = upnp_add_response(event, "Revision", get_var(TRANSPORT_VAR_X_PLAYLIST_REVISION));
+        if (rc == 0) rc = upnp_add_response(event, "URI", entry->uri);
+        if (rc == 0) rc = upnp_add_response(event, "URIMetaData", entry->meta);
+    }
+    service_unlock();
+    return rc;
 }
 
 // Transport uri always comes in uri/meta pairs. Set these and also the related
@@ -787,7 +921,9 @@ static void projection_reset_times(void) {
 }
 
 static void projection_unload_media(void) {
+    const int changed = projection_length_ != 0 || projection_has_standard_next();
     projection_clear_session();
+    if (changed) projection_bump_revision();
     output_set_uri("", NULL);
     replace_transport_uri_and_meta("", "");
     replace_current_uri_and_meta("", "");
@@ -840,6 +976,7 @@ static int set_avtransport_uri(struct action_event *event) {
         projection_clear_session();
         projection_append_entry(uri, meta);
         projection_update_counts();
+        projection_bump_revision();
         int needs_meta = replace_transport_uri_and_meta(uri, meta);
         replace_current_uri_and_meta(uri, meta);
         projection_reset_times();
@@ -871,9 +1008,10 @@ static int set_next_avtransport_uri(struct action_event *event) {
         service_unlock();
         return -1;
     }
-    replace_var(TRANSPORT_VAR_NEXT_AV_URI, uri);
-    replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, *uri ? meta : "");
+    int changed = replace_var(TRANSPORT_VAR_NEXT_AV_URI, uri);
+    changed |= replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, *uri ? meta : "");
     projection_refresh_actions();
+    if (changed) projection_bump_revision();
     service_unlock();
     return 0;
 }
@@ -1381,6 +1519,9 @@ static struct action transport_actions[] = {
     [TRANSPORT_CMD_X_CLEAR_PLAYLIST] = {"X_ClearPlaylist", x_clear_playlist},
     [TRANSPORT_CMD_X_GET_PLAYLIST_INFO] = {"X_GetPlaylistInfo", x_get_playlist_info},
     [TRANSPORT_CMD_X_GET_PLAYLIST_POSITION] = {"X_GetPlaylistPosition", x_get_playlist_position},
+    [TRANSPORT_CMD_X_GET_PLAYLIST] = {"X_GetPlaylist", x_get_playlist},
+    [TRANSPORT_CMD_X_GET_PLAYLIST_ENTRY] = {"X_GetPlaylistEntry", x_get_playlist_entry},
+    [TRANSPORT_CMD_X_GET_PLAYBACK_HISTORY] = {"X_GetPlaybackHistory", x_get_playback_history},
 	[TRANSPORT_CMD_COUNT] =                  {NULL, NULL}
 };
 
@@ -1468,6 +1609,12 @@ struct service *upnp_transport_get_service(void) {
          EV_NO, DATATYPE_UI4, NULL, NULL},
         {TRANSPORT_VAR_X_PLAYLIST_LENGTH, "X_PlaylistLength", "0",
          EV_NO, DATATYPE_UI4, NULL, NULL},
+        {TRANSPORT_VAR_X_PLAYLIST_REVISION, "X_PlaylistRevision", "0",
+         EV_NO, DATATYPE_STRING, NULL, NULL},
+        {TRANSPORT_VAR_AAT_X_PLAYLIST_DOCUMENT, "A_ARG_TYPE_X_PlaylistDocument", "",
+         EV_NO, DATATYPE_STRING, NULL, NULL},
+        {TRANSPORT_VAR_AAT_X_PLAYLIST_INDEX, "A_ARG_TYPE_X_PlaylistIndex", "0",
+         EV_NO, DATATYPE_UI4, NULL, NULL},
 		{TRANSPORT_VAR_COUNT, NULL, NULL, EV_NO, DATATYPE_UNKNOWN, NULL, NULL }
 	};
 
@@ -1491,6 +1638,9 @@ void upnp_transport_init(struct upnp_device *device) {
                                       TRANSPORT_VAR_X_PENDING_COUNT);
     UPnPLastChangeCollector_add_ignore(service->last_change, TRANSPORT_VAR_X_PLAYLIST_POSITION);
     UPnPLastChangeCollector_add_ignore(service->last_change, TRANSPORT_VAR_X_PLAYLIST_LENGTH);
+    /* Revision alone is the vendor change signal inside LastChange. */
+    UPnPLastChangeCollector_add_ignore(service->last_change, TRANSPORT_VAR_AAT_X_PLAYLIST_DOCUMENT);
+    UPnPLastChangeCollector_add_ignore(service->last_change, TRANSPORT_VAR_AAT_X_PLAYLIST_INDEX);
 	// Times and counters should not be evented. We only change REL_TIME
 	// right now anyway (AVTransport-v1 document, 2.3.1 Event Model)
 	UPnPLastChangeCollector_add_ignore(service->last_change,
