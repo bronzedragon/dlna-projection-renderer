@@ -130,7 +130,7 @@ class Callback(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def event(sid, revision):
+def event(sid, revision, variable="X_PlaylistRevision"):
     end = time.monotonic() + 15
     while time.monotonic() < end:
         try:
@@ -143,10 +143,10 @@ def event(sid, revision):
         last = xml.find(".//{*}LastChange")
         if last is not None and last.text:
             change = ET.fromstring(last.text)
-            for node in change.findall(".//{*}X_PlaylistRevision"):
+            for node in change.findall(".//{*}" + variable):
                 if node.get("val") == str(revision):
                     return
-    raise RuntimeError(f"No LastChange revision event for {revision}")
+    raise RuntimeError(f"No LastChange {variable} event for {revision}")
 
 
 def run():

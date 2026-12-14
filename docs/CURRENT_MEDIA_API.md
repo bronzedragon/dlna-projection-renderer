@@ -24,3 +24,9 @@ A controller should refresh X_GetCurrentMedia on invalidation or resubscription,
 ## Acceptance
 
 Verify idle zeros, loaded STOPPED, playing/paused timing, Stop retention, manual Next/Previous, repeat mode and unloading, unchanged playlist revision on transport-only commands, state invalidation via GENA, and consistency with legacy getters at stable states. Natural EOS and visual regressions remain separate.
+
+Run the guarded live test after deployment with the usual local media variables, disabled competing automations and idle renderer:
+
+    scripts/acceptance-current-media.sh --execute
+
+The test uses a local GENA callback and checks idle and stopped legacy consistency, independent slot, state versus playlist invalidation, timing advancement, pause, resume, Stop, selection and unload. Use the established long MP4 fixtures. Then run playlist reporting and navigation regressions. Repeat-one and autonomous EOS remain covered by the existing EOS suites; physical observation and reboot checks remain separate. No actual Home Assistant client change is included.

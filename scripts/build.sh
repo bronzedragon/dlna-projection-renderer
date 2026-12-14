@@ -35,17 +35,17 @@ git -C "$ROOT" archive "$commit" | tar -x -C "$out/source"
         MEDIA_URL_A=http://example.invalid/a.mp4 \
         MEDIA_URL_B=http://example.invalid/b.mp4 \
         MEDIA_URL_C=http://example.invalid/c.mp4 \
-        python3 -c 'import runpy; import http.server; m = runpy.run_path("tests/test-playlist-reporting.py"); assert issubclass(m["Callback"], http.server.BaseHTTPRequestHandler); assert callable(m["http_request"]); print("PASS: playlist test import and callback definitions")'
+        python3 -c 'import runpy; import http.server; m = runpy.run_path("tests/test-playlist-reporting.py"); assert issubclass(m["Callback"], http.server.BaseHTTPRequestHandler); assert callable(m["http_request"]); print("PASS: playlist test import and callback definitions"); n = runpy.run_path("tests/test-current-media.py"); assert callable(n["run"]); print("PASS: current-media test import")'
     test -x src/gmediarender
     src/gmediarender --dump-transport-scpd > "$out/transport.xml"
     python3 - "$out/transport.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 names = {e.text for e in root.findall(".//{*}action/{*}name")}
-required = {"Next", "Previous", "X_GetPlaylistPosition"}
+required = {"Next", "Previous", "X_GetPlaylistPosition", "X_GetPlaylist", "X_GetPlaylistEntry", "X_GetPlaybackHistory", "X_GetCurrentMedia"}
 if not required <= names:
     raise SystemExit("FAIL: missing expected navigation actions")
-print("PASS: navigation SCPD")
+print("PASS: navigation and reporting SCPD")
 PY
 ) 2>&1 | tee "$out/build.log"
 install -m0755 "$out/source/src/gmediarender" "$out/gmediarender"
