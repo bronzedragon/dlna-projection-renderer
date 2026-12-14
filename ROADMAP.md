@@ -18,7 +18,7 @@ Status as of 2026-12-14. This is a development plan, not a release announcement.
 | v0.4.2s | Preserve action-specific SOAP error codes | Prior bench candidate; native build, live navigation and autonomous EOS/repeat protocol tests passed; retained for rollback |
 | v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Prior protocol-accepted candidate; retained for rollback |
 | v0.4.2b | Current media reporting and state synchronization | Deployed; current-media, playlist/GENA and full playback protocol acceptance passed after manual recovery |
-| v0.4.3 | Repeat all | Implemented; native/live validation pending |
+| v0.4.3 | Repeat all | Deployed; build and stopped circular navigation passed; autonomous retry pending after media source error |
 | v0.4.4 | Shuffle | Planned |
 | v0.4.5 | Controller playlist transfer | Planned |
 | v0.4.6 | Enhanced metadata | Planned |

@@ -5,6 +5,8 @@ as_operator
 lock_lifecycle
 : "${MEDIA_URL_A:?Set MEDIA_URL_A}" "${MEDIA_URL_B:?Set MEDIA_URL_B}" "${MEDIA_URL_C:?Set MEDIA_URL_C}"
 require_idle
+media_preflight
+require_idle
 cd "$ROOT"
 export RENDERER_SERVICE="$SERVICE"
 python3 tests/test-v0.4.2-navigation.py

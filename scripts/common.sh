@@ -90,3 +90,51 @@ wait_ready() {
     done
     die "Readiness verification timed out; inspect service and core diagnostics"
 }
+
+# Bench-only media readiness. No renderer mutation or redirect following.
+media_preflight() {
+    local enabled="${MEDIA_PREFLIGHT_ENABLED:-true}"
+    case "$enabled" in
+        false|0) printf 'SKIP: media readiness preflight disabled\n'; return 0 ;;
+        true|1) ;;
+        *) die "MEDIA_PREFLIGHT_ENABLED must be true or false" ;;
+    esac
+    require curl
+    local timeout="${MEDIA_PREFLIGHT_TIMEOUT:-60}"
+    local bytes="${MEDIA_PREFLIGHT_BYTES:-65536}"
+    local retries="${MEDIA_PREFLIGHT_RETRIES:-2}"
+    [[ "$timeout" =~ ^[1-9][0-9]{0,2}$ ]] && (( timeout <= 300 )) ||
+        die "MEDIA_PREFLIGHT_TIMEOUT must be 1-300 seconds"
+    [[ "$bytes" =~ ^[1-9][0-9]{0,6}$ ]] && (( bytes <= 1048576 )) ||
+        die "MEDIA_PREFLIGHT_BYTES must be 1-1048576"
+    [[ "$retries" =~ ^[0-5]$ ]] || die "MEDIA_PREFLIGHT_RETRIES must be 0-5"
+    local label key uri result status received elapsed attempt ok
+    for label in A B C; do
+        key="MEDIA_URL_$label"
+        uri="${!key}"
+        [[ "$uri" == http://* || "$uri" == https://* ]] ||
+            die "Fixture $label must be HTTP(S)"
+        ok=0
+        for ((attempt=1; attempt<=retries+1; attempt++)); do
+            if result="$(curl --disable --silent --fail \
+                --proto '=http,https' \
+                --connect-timeout 5 --max-time "$timeout" \
+                --range "0-$((bytes-1))" --max-filesize "$bytes" \
+                --output /dev/null \
+                --write-out '%{http_code} %{size_download} %{time_total}' \
+                --url "$uri" 2>/dev/null)"; then
+                read -r status received elapsed <<<"$result"
+                if [[ "$status" == 206 && "$received" == "$bytes" ]]; then
+                    printf 'PASS: media fixture %s: HTTP %s, %s bytes, %ss (attempt %s)\n' \
+                        "$label" "$status" "$received" "$elapsed" "$attempt"
+                    ok=1
+                    break
+                fi
+            fi
+            printf 'WARN: media fixture %s readiness attempt %s failed\n' "$label" "$attempt" >&2
+            if (( attempt <= retries )); then sleep 2; fi
+        done
+        (( ok )) || die "Media fixture $label unavailable; no playback test started"
+    done
+    printf 'PASS: media readiness preflight\n'
+}
