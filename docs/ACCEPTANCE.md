@@ -85,3 +85,7 @@ Test EW.4 passed: operator supplied GetTransportSettings showing NORMAL after th
 ## v0.4.4a isolated model (2026-12-15)
 
 Operator reports FA passed on fec3620 (standalone strict C/UBSan playlist model test). No raw output supplied; recorded as operator-confirmed. v0.4.3 deployed engine remains unchanged. Finite shuffle integration is the next candidate.
+
+## v0.4.4b finite shuffle deployment and acceptance (2026-12-15)
+
+Operator supplied FC/FD logs showing successful checksum-verified deployment over v0.4.3, stable identity and five idle SOAP readiness probes. All three media readiness transfers succeeded on attempt one. Stopped shuffle identity, duplicate URI, history, slot insertion, clear and boundary assertions passed, followed by three natural shuffled media completions and one singleton completion. Both terminal unload checks passed, with unchanged process/invocation and zero restarts. The standalone FB build output was not supplied separately. Existing-functionality regression FE remains pending. Earlier Home Assistant template showed idle/repeat off/shuffle True; matching renderer-side mode confirmation is still needed. No claim of continuous RANDOM support, physical display acceptance or cold-storage resilience.

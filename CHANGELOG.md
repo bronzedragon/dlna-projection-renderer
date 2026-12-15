@@ -4,7 +4,7 @@
 
 - Integrate canonical payload ownership and effective entry IDs with transport navigation and playlist XML.
 - Advertise SHUFFLE with finite EOS, mode switching and original-order reporting; RANDOM remains pending.
-- Native/live validation pending.
+- Deployment and dedicated finite-shuffle protocol acceptance passed on 2026-12-15; existing regression suite pending.
 
 ## v0.4.4a — isolated shuffle model (development only)
 
