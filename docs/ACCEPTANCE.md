@@ -69,3 +69,7 @@ Operator reported both Test EZ (explicit Stop/unload recovery, checkout synchron
 ## v0.4.3 repeat-all without preflight (2026-12-15)
 
 Test EU.2: MEDIA_PREFLIGHT_ENABLED=false scripts/acceptance-eos.sh repeat-all --execute passed all stopped navigation, standard slot priority, natural A/B/C wrap, Stop retention, NORMAL terminal unload and single-entry repeat-all assertions. Full supplied protocol output confirms unchanged service process/invocation and zero restarts, ending unloaded. This validates repeat-all without fixture preflight, not a controlled cold-storage startup test: disk standby at test start was not established. Journal and physical observation remain separate. EV regression and EW Home Assistant interoperability remain pending.
+
+## v0.4.3 existing-functionality regression (2026-12-15)
+
+Test EV passed on engine 109d24f with checkout e5b4f76: current-media synchronization, playlist reporting and GENA, manual indexed navigation, full natural EOS and repeat-one suites. All 12 media readiness range transfers succeeded on attempt one, with elapsed times from approximately 11 to 614 ms. Supplied protocol output confirms unchanged process/invocation from deployment, zero restarts and final unloaded state. Native repeat-all and existing-functionality protocol acceptance are complete; Home Assistant interoperability (EW), journal corroboration, visual and near-EOS race checks, and reboot persistence remain separate. No production cold-storage fix is claimed.

@@ -18,7 +18,7 @@ Status as of 2026-12-15. This is a development plan, not a release announcement.
 | v0.4.2s | Preserve action-specific SOAP error codes | Prior bench candidate; native build, live navigation and autonomous EOS/repeat protocol tests passed; retained for rollback |
 | v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Prior protocol-accepted candidate; retained for rollback |
 | v0.4.2b | Current media reporting and state synchronization | Prior protocol-accepted candidate; retained for rollback |
-| v0.4.3 | Repeat all | Deployed; recovery and repeat-all acceptance passed with and without preflight; regression and HA checks pending |
+| v0.4.3 | Repeat all | Deployed; native repeat-all and existing-functionality protocol regression passed; HA interoperability pending |
 | v0.4.4 | Shuffle | Planned |
 | v0.4.5 | Controller playlist transfer | Planned |
 | v0.4.6 | Enhanced metadata | Planned |
@@ -60,4 +60,4 @@ Keep OS image lifecycle separate from engine development. The intended appliance
 
 ## Immediate priority
 
-Complete v0.4.3 existing-functionality regression and HA repeat-all interoperability; continue remaining physical hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md). Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
+Complete v0.4.3 HA repeat-all interoperability; continue remaining physical hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md). Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.

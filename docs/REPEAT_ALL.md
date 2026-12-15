@@ -9,7 +9,7 @@ SetPlayMode NewPlayMode=REPEAT_ALL (InstanceID=0) loops the indexed playlist in 
 - Switching to NORMAL immediately restores finite forward navigation, without stopping the current video. It unloads at the final natural EOS. Stop retains the collection and mode; explicit empty URI unloads it. Idle has no navigation actions even in repeat-all. Mode changes update advertised actions and state revision, not playlist revision.
 - Existing error recovery behavior is unchanged; this is not a fix for fatal media source errors. Cold storage and retry tolerance remain v0.6 scope.
 
-No special Home Assistant component is required for native looping. Actual native Home Assistant repeat-all action interoperability is a separate test. Use the guarded acceptance script with the usual fixture environment, unloaded renderer and competing automations disabled. Native compilation and deployment passed; operator reported recovery and the repeat-all acceptance retry passed on 2026-12-15. Existing-functionality regressions and Home Assistant interoperability remain pending.
+No special Home Assistant component is required for native looping. Actual native Home Assistant repeat-all action interoperability is a separate test. Use the guarded acceptance script with the usual fixture environment, unloaded renderer and competing automations disabled. Native compilation and deployment passed; operator reported recovery and the repeat-all acceptance retry passed on 2026-12-15. Existing-functionality regressions passed on 2026-12-15; Home Assistant interoperability remains pending.
 
 ## Acceptance command
 
@@ -18,3 +18,5 @@ No special Home Assistant component is required for native looping. Actual nativ
 Tests single-item boundaries, circular stopped navigation, standard-slot priority at the last item, three full autonomous transitions including wrap, unchanged collection and metadata, revision semantics, return to NORMAL and terminal unload, and single-entry autonomous restart followed by finite playback. Six full media completions are expected. Process identity must remain unchanged. Review the journal for actual EOS and physical observation separately. Run existing current-media, playlist, navigation and natural/repeat-one regressions afterwards. No forced EOS or seeks are used by the test utility.
 
 On 2026-12-15 the full repeat-all protocol suite also passed with MEDIA_PREFLIGHT_ENABLED=false, unchanged process/invocation and zero restarts. Storage standby was not established; deliberate cold-storage resilience testing remains v0.6 scope.
+
+Test EV also passed all five existing playback/reporting regression suites, with unchanged service identity and zero restarts. All 12 readiness probes succeeded on their first attempt.
