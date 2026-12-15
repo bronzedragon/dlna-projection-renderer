@@ -16,3 +16,5 @@ No special Home Assistant component is required for native looping. Actual nativ
     scripts/acceptance-eos.sh repeat-all --execute
 
 Tests single-item boundaries, circular stopped navigation, standard-slot priority at the last item, three full autonomous transitions including wrap, unchanged collection and metadata, revision semantics, return to NORMAL and terminal unload, and single-entry autonomous restart followed by finite playback. Six full media completions are expected. Process identity must remain unchanged. Review the journal for actual EOS and physical observation separately. Run existing current-media, playlist, navigation and natural/repeat-one regressions afterwards. No forced EOS or seeks are used by the test utility.
+
+On 2026-12-15 the full repeat-all protocol suite also passed with MEDIA_PREFLIGHT_ENABLED=false, unchanged process/invocation and zero restarts. Storage standby was not established; deliberate cold-storage resilience testing remains v0.6 scope.

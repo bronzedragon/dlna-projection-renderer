@@ -65,3 +65,7 @@ Engine 109d24f passed ARM64 compilation, expanded SCPD verification, readiness a
 ## v0.4.3 recovery and repeat-all acceptance retry (2026-12-15)
 
 Operator reported both Test EZ (explicit Stop/unload recovery, checkout synchronization and shell syntax checks) and Test EU.1 (repeat-all acceptance with media readiness preflight) passed on the unchanged v0.4.3 candidate, engine 109d24f and preflight commit a94e48c. These are operator-reported passes. Raw retry output and journal evidence were not supplied; exact timings, PID and individual EOS messages are not independently verified. Existing-functionality regression (EV), Home Assistant repeat-all interoperability (EW), visual checks, near-EOS race checks and reboot persistence remain pending. Earlier media startup failure and suspected cold-storage wake-up latency remain documented for v0.6.
+
+## v0.4.3 repeat-all without preflight (2026-12-15)
+
+Test EU.2: MEDIA_PREFLIGHT_ENABLED=false scripts/acceptance-eos.sh repeat-all --execute passed all stopped navigation, standard slot priority, natural A/B/C wrap, Stop retention, NORMAL terminal unload and single-entry repeat-all assertions. Full supplied protocol output confirms unchanged service process/invocation and zero restarts, ending unloaded. This validates repeat-all without fixture preflight, not a controlled cold-storage startup test: disk standby at test start was not established. Journal and physical observation remain separate. EV regression and EW Home Assistant interoperability remain pending.
