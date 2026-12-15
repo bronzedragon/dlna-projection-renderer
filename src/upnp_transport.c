@@ -727,6 +727,7 @@ struct projection_selection {
     const char *meta;
     unsigned index;
     int standard_slot;
+    int forward_wrap;
 };
 
 static int projection_repeat_all(void) {
@@ -738,7 +739,7 @@ static int projection_peek_next(struct projection_selection *selection) {
     if (projection_has_standard_next()) {
         *selection = (struct projection_selection) {
             get_var(TRANSPORT_VAR_NEXT_AV_URI),
-            get_var(TRANSPORT_VAR_NEXT_AV_URI_META), projection_index_ + 1, 1
+            get_var(TRANSPORT_VAR_NEXT_AV_URI_META), projection_index_ + 1, 1, 0
         };
         return 1;
     }
@@ -750,7 +751,7 @@ static int projection_peek_next(struct projection_selection *selection) {
     else
         return 0;
     *selection = (struct projection_selection) {
-        projection_entry(index)->uri, projection_entry(index)->meta, index, 0
+        projection_entry(index)->uri, projection_entry(index)->meta, index, 0, index == 0
     };
     return 1;
 }
@@ -765,7 +766,7 @@ static int projection_peek_previous(struct projection_selection *selection) {
     else
         return 0;
     *selection = (struct projection_selection) {
-        projection_entry(index)->uri, projection_entry(index)->meta, index, 0
+        projection_entry(index)->uri, projection_entry(index)->meta, index, 0, 0
     };
     return 1;
 }
@@ -791,8 +792,7 @@ static void projection_commit_selection(const struct projection_selection *selec
     } else {
         /* Non-shuffle repeat-all may wrap in either direction; a forward
          * cycle resets the traversed frontier, Previous preserves it. */
-        if (projection_index_ + 1 == projection_length_ && selection->index == 0 &&
-            projection_repeat_all())
+        if (selection->forward_wrap)
             projection_order_.frontier = 0;
         projection_index_ = selection->index;
         if (projection_index_ > projection_order_.frontier)

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 source "$(dirname -- "$0")/common.sh"
 as_operator
-[[ $# -eq 2 && "$2" == --execute && ( "$1" == natural || "$1" == repeat || "$1" == repeat-all ) ]] ||
-    die "Usage: scripts/acceptance-eos.sh natural|repeat|repeat-all --execute (authorized idle bench only)"
+[[ $# -eq 2 && "$2" == --execute && ( "$1" == natural || "$1" == repeat || "$1" == repeat-all || "$1" == shuffle ) ]] ||
+    die "Usage: scripts/acceptance-eos.sh natural|repeat|repeat-all|shuffle --execute (authorized idle bench only)"
 lock_lifecycle
 : "${MEDIA_URL_A:?Set MEDIA_URL_A}" "${MEDIA_URL_B:?Set MEDIA_URL_B}" "${MEDIA_URL_C:?Set MEDIA_URL_C}"
 require_idle

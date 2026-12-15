@@ -4,6 +4,7 @@ import os
 import runpy
 import sys
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # Reuse the already accepted SOAP, metadata, state and process checks.
@@ -186,15 +187,100 @@ def repeat_all():
     idle("Repeat-all suite leaves renderer unloaded")
 
 
+def shuffled_snapshot():
+    report = fields("X_GetPlaylist")
+    doc = ET.fromstring(report["Playlist"])
+    rows = [(int(e.attrib["id"]), int(e.attrib["originalIndex"]),
+             e.findtext("URI"), e.findtext("URIMetaData")) for e in doc.findall("Entry")]
+    require(len({r[0] for r in rows}) == len(rows), "Duplicate entry identity")
+    require(sorted(r[1] for r in rows) == list(range(1, len(rows)+1)),
+            "Canonical indices are not a permutation")
+    for index, row in enumerate(rows, 1):
+        entry = {k: v.strip() for k, v in soap("X_GetPlaylistEntry", Index=index).items()}
+        require(entry["URI"] == row[2] and entry["URIMetaData"] == row[3],
+                "Indexed payload differs from snapshot")
+    return rows
+
+
+def finite_shuffle():
+    idle("Start unloaded")
+    soap("SetPlayMode", NewPlayMode="NORMAL")
+    soap("SetAVTransportURI", CurrentURI=A, CurrentURIMetaData=meta(A))
+    duplicate = meta(A).replace("Navigation test A", "Duplicate A")
+    for uri, payload in ((B, meta(B)), (A, duplicate), (C, meta(C))):
+        soap("X_AppendPlaylistURI", NextURI=uri, NextURIMetaData=payload)
+    original = shuffled_snapshot()
+    before = current()
+    soap("SetPlayMode", NewPlayMode="SHUFFLE")
+    rows = shuffled_snapshot()
+    require(rows[0] == original[0], "Mode change changed current")
+    require(sorted(rows, key=lambda r:r[1]) == original, "Canonical payloads changed")
+    after = current()
+    require(int(after["PlaylistRevision"]) == int(before["PlaylistRevision"])+(rows != original),
+            "Shuffle order revision mismatch")
+    require(int(after["StateRevision"]) > int(before["StateRevision"]), "Mode state revision")
+    soap("SetPlayMode", NewPlayMode="SHUFFLE")
+    require(shuffled_snapshot() == rows and current()["PlaylistRevision"] == after["PlaylistRevision"],
+            "No-op shuffle changed order or revision")
+    soap("Next")
+    require(current()["CurrentURIMetaData"] == rows[1][3], "Next lost entry metadata")
+    soap("Previous")
+    require(current()["CurrentURIMetaData"] == rows[0][3], "Previous lost metadata")
+    soap("SetPlayMode", NewPlayMode="NORMAL")
+    restored = shuffled_snapshot()
+    require(restored[:2] == rows[:2] and restored[2:] == sorted(rows[2:], key=lambda r:r[1]),
+            "Restore must preserve traversed prefix and canonical pending suffix")
+    soap("SetPlayMode", NewPlayMode="SHUFFLE")
+    require(shuffled_snapshot()[:2] == rows[:2], "Shuffle lost forward history")
+    soap("Next")
+    require(current()["CurrentURIMetaData"] == rows[1][3], "Next did not retrace")
+    # Consume a standard slot after a potentially noncanonical selection.
+    before_rows = shuffled_snapshot()
+    soap("SetNextAVTransportURI", NextURI=C, NextURIMetaData=meta(C))
+    soap("Next")
+    inserted = shuffled_snapshot()
+    require(inserted[2][0] not in {r[0] for r in before_rows}, "Slot reused entry identity")
+    require(inserted[2][1] == before_rows[1][1]+1 and inserted[2][2:] == (C, meta(C)),
+            "Slot canonical insertion/metadata")
+    require([r[0] for r in inserted[:2]] == [r[0] for r in before_rows[:2]], "Slot changed prefix")
+    soap("X_ClearPlaylist")
+    retained = shuffled_snapshot()
+    require([r[0] for r in retained] == [r[0] for r in inserted[:3]], "Clear removed retained IDs")
+    require([r[2:] for r in retained] == [r[2:] for r in inserted[:3]], "Clear corrupted payloads")
+    soap("Next", expected_error=701)
+    soap("SetAVTransportURI", CurrentURI="", CurrentURIMetaData="")
+    idle("Stopped shuffle, identity, history and slot tests complete")
+    # Autonomous pass uses three distinct URIs; inspect selected permutation.
+    soap("SetAVTransportURI", CurrentURI=A, CurrentURIMetaData=meta(A))
+    for uri in (B,C):
+        soap("X_AppendPlaylistURI", NextURI=uri, NextURIMetaData=meta(uri))
+    rows = shuffled_snapshot()
+    require(rows[0][2] == A and {r[2] for r in rows} == {A,B,C}, "Invalid shuffle fixture")
+    soap("Play", Speed=1)
+    for index, row in enumerate(rows):
+        target = rows[index+1][2] if index+1 < len(rows) else ""
+        wait_end(row[2], target, f"Finite shuffle natural EOS {index+1}")
+        if target:
+            require(current()["CurrentURIMetaData"] == rows[index+1][3],
+                    "Autonomous selection lost metadata")
+    idle("Finite shuffle unloads at end")
+    # A singleton must not repeat in finite SHUFFLE.
+    soap("SetAVTransportURI", CurrentURI=A, CurrentURIMetaData=meta(A))
+    soap("Play", Speed=1)
+    wait_end(A, "", "Single-entry finite shuffle EOS")
+    idle("Single-entry shuffle unloaded")
+    soap("SetPlayMode", NewPlayMode="NORMAL")
+
+
 def main():
     global initial
-    if len(sys.argv) != 2 or sys.argv[1] not in ("natural", "repeat", "repeat-all"):
-        raise SystemExit("Usage: test-autonomous-playback.py natural|repeat|repeat-all")
+    if len(sys.argv) != 2 or sys.argv[1] not in ("natural", "repeat", "repeat-all", "shuffle"):
+        raise SystemExit("Usage: test-autonomous-playback.py natural|repeat|repeat-all|shuffle")
     initial = proc()
     print(initial, flush=True)
     if "MainPID=0" in initial:
         raise RuntimeError("Renderer has no running process")
-    {"natural": natural, "repeat": repeat, "repeat-all": repeat_all}[sys.argv[1]]()
+    {"natural": natural, "repeat": repeat, "repeat-all": repeat_all, "shuffle": finite_shuffle}[sys.argv[1]]()
     identity()
     print("PASS: autonomous playback suite; process and invocation unchanged", flush=True)
 
