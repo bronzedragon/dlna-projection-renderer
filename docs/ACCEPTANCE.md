@@ -73,3 +73,7 @@ Test EU.2: MEDIA_PREFLIGHT_ENABLED=false scripts/acceptance-eos.sh repeat-all --
 ## v0.4.3 existing-functionality regression (2026-12-15)
 
 Test EV passed on engine 109d24f with checkout e5b4f76: current-media synchronization, playlist reporting and GENA, manual indexed navigation, full natural EOS and repeat-one suites. All 12 media readiness range transfers succeeded on attempt one, with elapsed times from approximately 11 to 614 ms. Supplied protocol output confirms unchanged process/invocation from deployment, zero restarts and final unloaded state. Native repeat-all and existing-functionality protocol acceptance are complete; Home Assistant interoperability (EW), journal corroboration, visual and near-EOS race checks, and reboot persistence remain separate. No production cold-storage fix is claimed.
+
+## v0.4.3 Home Assistant repeat-all interoperability (2026-12-15)
+
+Tests EW.1–EW.3 passed: operator supplied renderer GetTransportSettings output showing REPEAT_ALL and native Home Assistant media player template output showing idle, repeat all and shuffle False. No custom integration was needed. EW.4 controller-driven reset to NORMAL remains to be confirmed. Native protocol and repeat-all regression acceptance are already complete. Journal corroboration, physical display, near-EOS race and reboot checks remain separate.
