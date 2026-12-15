@@ -1,10 +1,16 @@
 # Projection renderer changes
 
+## v0.4.4b — finite shuffle candidate (not released)
+
+- Integrate canonical payload ownership and effective entry IDs with transport navigation and playlist XML.
+- Advertise SHUFFLE with finite EOS, mode switching and original-order reporting; RANDOM remains pending.
+- Native/live validation pending.
+
 ## v0.4.4a — isolated shuffle model (development only)
 
 - Fixed-capacity stable entry identity, canonical/effective ordering, forward history, reserved-slot insertion and staged random cycles.
 - Offline deterministic UBSan regression harness and build-wrapper integration.
-- No renderer transport or playback changes; validation pending.
+- No renderer transport or playback changes; FA passed (operator reported).
 
 ## v0.4.3 — repeat-all candidate (not released)
 

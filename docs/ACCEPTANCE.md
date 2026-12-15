@@ -81,3 +81,7 @@ Tests EW.1–EW.3 passed: operator supplied renderer GetTransportSettings output
 ## v0.4.3 Home Assistant NORMAL reset (2026-12-15)
 
 Test EW.4 passed: operator supplied GetTransportSettings showing NORMAL after the Home Assistant repeat-off procedure. Native repeat-all, existing protocol regressions and controller mode selection/restoration are complete. Retain v0.4.3 as the latest protocol-accepted rollback candidate. Physical output, journal corroboration, near-EOS race, reboot persistence and cold-storage resilience remain separate. No renderer code change.
+
+## v0.4.4a isolated model (2026-12-15)
+
+Operator reports FA passed on fec3620 (standalone strict C/UBSan playlist model test). No raw output supplied; recorded as operator-confirmed. v0.4.3 deployed engine remains unchanged. Finite shuffle integration is the next candidate.

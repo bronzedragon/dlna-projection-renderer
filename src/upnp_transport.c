@@ -47,6 +47,7 @@
 #include "upnp_device.h"
 #include "variable-container.h"
 #include "xmlescape.h"
+#include "playlist-order.h"
 
 #define TRANSPORT_TYPE "urn:schemas-upnp-org:service:AVTransport:1"
 #define TRANSPORT_SERVICE_ID "urn:upnp-org:serviceId:AVTransport"
@@ -180,6 +181,7 @@ static const char *playmodi[] = {
     "NORMAL",
     "REPEAT_ONE",
     "REPEAT_ALL",
+    "SHUFFLE",
     NULL
 };
 
@@ -602,7 +604,7 @@ static const char *get_var(transport_variable_t varnum) {
 /* All playlist access occurs under service_lock(). Entries are owned by
  * the session, including previously played entries. Standard NextURI is
  * a separate replaceable slot until selected; reserve capacity for it. */
-#define PROJECTION_MAX_ENTRIES 256
+#define PROJECTION_MAX_ENTRIES PLAYLIST_ORDER_CAPACITY
 #define PROJECTION_MAX_URI_BYTES 4096
 #define PROJECTION_MAX_META_BYTES 65536
 
@@ -612,8 +614,27 @@ struct projection_playlist_entry {
 };
 
 static struct projection_playlist_entry projection_entries_[PROJECTION_MAX_ENTRIES];
-static unsigned projection_length_;
-static unsigned projection_index_; /* zero-based; valid only when length > 0 */
+/* Payload array follows canonical order; effective order contains stable IDs. */
+static struct playlist_order projection_order_ = { .next_id = 1 };
+#define projection_length_ (projection_order_.count)
+#define projection_index_ (projection_order_.position)
+
+static unsigned projection_original_index(unsigned index) {
+    assert(index < projection_length_);
+    playlist_entry_id id = projection_order_.effective[index];
+    for (unsigned i = 0; i < projection_length_; ++i)
+        if (projection_order_.canonical[i] == id) return i;
+    g_assert_not_reached();
+}
+
+static struct projection_playlist_entry *projection_entry(unsigned index) {
+    return &projection_entries_[projection_original_index(index)];
+}
+
+static unsigned projection_draw(void *context, unsigned upper) {
+    (void)context;
+    return (unsigned)g_random_int_range(0, (gint32)upper);
+}
 static guint64 projection_revision_; /* per service lifetime; zero at startup */
 
 static void projection_refresh_actions(void);
@@ -655,7 +676,11 @@ static void projection_free_entry(struct projection_playlist_entry *entry) {
 
 static void projection_append_entry(const char *uri, const char *meta) {
     assert(projection_length_ < PROJECTION_MAX_ENTRIES);
-    struct projection_playlist_entry *entry = &projection_entries_[projection_length_++];
+    unsigned at = projection_length_;
+    playlist_entry_id id = playlist_order_append(&projection_order_,
+        projection_has_standard_next(), projection_draw, NULL);
+    g_assert(id != PLAYLIST_NO_ENTRY);
+    struct projection_playlist_entry *entry = &projection_entries_[at];
     entry->uri = g_strdup(uri);
     entry->meta = g_strdup(meta);
 }
@@ -663,17 +688,32 @@ static void projection_append_entry(const char *uri, const char *meta) {
 /* X_ClearPlaylist clears forward entries only; history/current and the
  * independent standard NextURI slot remain available. */
 static void projection_clear_playlist(void) {
-    const int changed = projection_pending_count() != 0;
-    while (projection_pending_count())
-        projection_free_entry(&projection_entries_[--projection_length_]);
+    struct playlist_order before = projection_order_;
+    unsigned removed = playlist_order_clear_pending(&projection_order_);
+    unsigned out = 0;
+    for (unsigned i = 0; i < before.count; ++i) {
+        if (out < projection_length_ &&
+            before.canonical[i] == projection_order_.canonical[out]) {
+            if (out != i) {
+                projection_entries_[out] = projection_entries_[i];
+                memset(&projection_entries_[i], 0, sizeof(projection_entries_[i]));
+            }
+            ++out;
+        } else {
+            projection_free_entry(&projection_entries_[i]);
+        }
+    }
+    assert(out == projection_length_);
     projection_update_counts();
-    if (changed) projection_bump_revision();
+    if (removed) projection_bump_revision();
 }
 
 static void projection_clear_session(void) {
-    while (projection_length_)
-        projection_free_entry(&projection_entries_[--projection_length_]);
-    projection_index_ = 0;
+    for (unsigned i = 0; i < projection_length_; ++i)
+        projection_free_entry(&projection_entries_[i]);
+    bool shuffled = projection_order_.shuffled;
+    playlist_order_init(&projection_order_);
+    projection_order_.shuffled = shuffled;
     replace_var(TRANSPORT_VAR_NEXT_AV_URI, "");
     replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, "");
     projection_update_counts();
@@ -710,7 +750,7 @@ static int projection_peek_next(struct projection_selection *selection) {
     else
         return 0;
     *selection = (struct projection_selection) {
-        projection_entries_[index].uri, projection_entries_[index].meta, index, 0
+        projection_entry(index)->uri, projection_entry(index)->meta, index, 0
     };
     return 1;
 }
@@ -725,7 +765,7 @@ static int projection_peek_previous(struct projection_selection *selection) {
     else
         return 0;
     *selection = (struct projection_selection) {
-        projection_entries_[index].uri, projection_entries_[index].meta, index, 0
+        projection_entry(index)->uri, projection_entry(index)->meta, index, 0
     };
     return 1;
 }
@@ -736,18 +776,28 @@ static void projection_commit_selection(const struct projection_selection *selec
     if (selection->standard_slot) {
         assert(projection_length_ < PROJECTION_MAX_ENTRIES);
         assert(selection->index == projection_index_ + 1);
-        unsigned index = selection->index;
+        unsigned index = projection_original_index(projection_index_) + 1;
+        unsigned old_count = projection_length_;
         char *uri = g_strdup(selection->uri);
         char *meta = g_strdup(selection->meta);
+        playlist_entry_id id = playlist_order_insert_next(&projection_order_);
+        g_assert(id != PLAYLIST_NO_ENTRY);
         memmove(&projection_entries_[index + 1], &projection_entries_[index],
-                (projection_length_ - index) * sizeof(projection_entries_[0]));
+                (old_count - index) * sizeof(projection_entries_[0]));
         projection_entries_[index].uri = uri;
         projection_entries_[index].meta = meta;
-        ++projection_length_;
         replace_var(TRANSPORT_VAR_NEXT_AV_URI, "");
         replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, "");
+    } else {
+        /* Non-shuffle repeat-all may wrap in either direction; a forward
+         * cycle resets the traversed frontier, Previous preserves it. */
+        if (projection_index_ + 1 == projection_length_ && selection->index == 0 &&
+            projection_repeat_all())
+            projection_order_.frontier = 0;
+        projection_index_ = selection->index;
+        if (projection_index_ > projection_order_.frontier)
+            projection_order_.frontier = projection_index_;
     }
-    projection_index_ = selection->index;
     projection_update_counts();
     projection_bump_revision();
 }
@@ -847,10 +897,13 @@ static void projection_report_value(GString *doc, const char *name, const char *
 }
 
 static void projection_report_entry(GString *doc, unsigned index) {
-    const struct projection_playlist_entry *entry = &projection_entries_[index];
+    const struct projection_playlist_entry *entry = projection_entry(index);
     const char *role = index < projection_index_ ? "history" :
                        index == projection_index_ ? "current" : "pending";
-    g_string_append_printf(doc, "<Entry index=\"%u\" role=\"%s\">", index + 1, role);
+    g_string_append_printf(doc,
+        "<Entry index=\"%u\" role=\"%s\" id=\"%" G_GUINT64_FORMAT "\" originalIndex=\"%u\">",
+        index + 1, role, (guint64)projection_order_.effective[index],
+        projection_original_index(index) + 1);
     projection_report_value(doc, "URI", entry->uri);
     projection_report_value(doc, "URIMetaData", entry->meta);
     g_string_append(doc, "</Entry>");
@@ -918,7 +971,7 @@ static int x_get_playlist_entry(struct action_event *event) {
     if (index == 0 || index > projection_length_) {
         upnp_set_error(event, UPNP_SOAP_E_INVALID_ARGS, "Playlist index out of range");
     } else {
-        const struct projection_playlist_entry *entry = &projection_entries_[index - 1];
+        const struct projection_playlist_entry *entry = projection_entry((unsigned)index - 1);
         rc = upnp_add_response(event, "Revision", get_var(TRANSPORT_VAR_X_PLAYLIST_REVISION));
         if (rc == 0) rc = upnp_add_response(event, "URI", entry->uri);
         if (rc == 0) rc = upnp_add_response(event, "URIMetaData", entry->meta);
@@ -1148,7 +1201,8 @@ static int set_play_mode(struct action_event *event)
 
     if (strcmp(mode, "NORMAL") != 0 &&
         strcmp(mode, "REPEAT_ONE") != 0 &&
-        strcmp(mode, "REPEAT_ALL") != 0) {
+        strcmp(mode, "REPEAT_ALL") != 0 &&
+        strcmp(mode, "SHUFFLE") != 0) {
         upnp_set_error(
             event, UPNP_TRANSPORT_E_PLAYMODE_NS,
             "Unsupported play mode");
@@ -1158,6 +1212,10 @@ static int set_play_mode(struct action_event *event)
     service_lock();
 
     replace_var(TRANSPORT_VAR_CUR_PLAY_MODE, mode);
+    if (playlist_order_set_shuffle(&projection_order_,
+                                  strcmp(mode, "SHUFFLE") == 0,
+                                  projection_draw, NULL))
+        projection_bump_revision();
     projection_refresh_actions();
 
     Log_info("transport", "Play mode: %s", mode);
@@ -1260,7 +1318,7 @@ static int projection_select_media(const struct projection_selection *selection,
                                    int start_playing) {
     if (output_stop() != 0) return -1;
     projection_commit_selection(selection);
-    struct projection_playlist_entry *entry = &projection_entries_[projection_index_];
+    struct projection_playlist_entry *entry = projection_entry(projection_index_);
     output_set_uri(entry->uri, NULL);
     replace_transport_uri_and_meta(entry->uri, entry->meta);
     replace_current_uri_and_meta(entry->uri, entry->meta);

@@ -19,8 +19,9 @@ Status as of 2026-12-15. This is a development plan, not a release announcement.
 | v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Prior protocol-accepted candidate; retained for rollback |
 | v0.4.2b | Current media reporting and state synchronization | Prior protocol-accepted candidate; retained for rollback |
 | v0.4.3 | Repeat all | Deployed; native repeat-all, protocol regressions and HA mode selection/restoration passed; protocol-accepted rollback candidate |
-| v0.4.4a | Playlist identity and permutation model | Implemented in isolation; offline validation pending |
-| v0.4.4b–e | Finite shuffle, continuous randomized playback, integration and tests | Planned |
+| v0.4.4a | Playlist identity and permutation model | Offline model test passed (operator reported) |
+| v0.4.4b | Finite shuffle and transport identity integration | Implemented; native/live validation pending |
+| v0.4.4c–e | Continuous randomized playback, integration and tests | Planned |
 | v0.4.4 | Shuffle | HA mode mapping verified; final acceptance pending |
 | v0.4.5 | Controller playlist transfer | Planned |
 | v0.4.6 | Enhanced metadata | Planned |
@@ -62,4 +63,4 @@ Keep OS image lifecycle separate from engine development. The intended appliance
 
 ## Immediate priority
 
-Validate v0.4.4a isolated order model, then integrate finite shuffle using [the design](docs/SHUFFLE.md); continue remaining physical hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md). Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
+Validate v0.4.4b finite shuffle candidate using [the design](docs/SHUFFLE.md); continue remaining physical hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md). Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
