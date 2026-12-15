@@ -77,3 +77,7 @@ Test EV passed on engine 109d24f with checkout e5b4f76: current-media synchroniz
 ## v0.4.3 Home Assistant repeat-all interoperability (2026-12-15)
 
 Tests EW.1–EW.3 passed: operator supplied renderer GetTransportSettings output showing REPEAT_ALL and native Home Assistant media player template output showing idle, repeat all and shuffle False. No custom integration was needed. EW.4 controller-driven reset to NORMAL remains to be confirmed. Native protocol and repeat-all regression acceptance are already complete. Journal corroboration, physical display, near-EOS race and reboot checks remain separate.
+
+## v0.4.3 Home Assistant NORMAL reset (2026-12-15)
+
+Test EW.4 passed: operator supplied GetTransportSettings showing NORMAL after the Home Assistant repeat-off procedure. Native repeat-all, existing protocol regressions and controller mode selection/restoration are complete. Retain v0.4.3 as the latest protocol-accepted rollback candidate. Physical output, journal corroboration, near-EOS race, reboot persistence and cold-storage resilience remain separate. No renderer code change.

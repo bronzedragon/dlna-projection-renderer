@@ -18,8 +18,8 @@ Status as of 2026-12-15. This is a development plan, not a release announcement.
 | v0.4.2s | Preserve action-specific SOAP error codes | Prior bench candidate; native build, live navigation and autonomous EOS/repeat protocol tests passed; retained for rollback |
 | v0.4.2a | Full ordered playlist snapshot, entry/history reporting and revision notifications | Prior protocol-accepted candidate; retained for rollback |
 | v0.4.2b | Current media reporting and state synchronization | Prior protocol-accepted candidate; retained for rollback |
-| v0.4.3 | Repeat all | Deployed; native repeat-all, protocol regressions and HA repeat-all selection passed; HA NORMAL reset pending |
-| v0.4.4 | Shuffle | Planned |
+| v0.4.3 | Repeat all | Deployed; native repeat-all, protocol regressions and HA mode selection/restoration passed; protocol-accepted rollback candidate |
+| v0.4.4 | Shuffle | HA mode mapping verified; design specified; implementation pending |
 | v0.4.5 | Controller playlist transfer | Planned |
 | v0.4.6 | Enhanced metadata | Planned |
 | v0.5.0 | Persistent GPU compositor | Planned |
@@ -60,4 +60,4 @@ Keep OS image lifecycle separate from engine development. The intended appliance
 
 ## Immediate priority
 
-Confirm v0.4.3 HA NORMAL mode reset, then proceed to v0.4.4 shuffle; continue remaining physical hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md). Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
+Implement v0.4.4 shuffle using [the design](docs/SHUFFLE.md); continue remaining physical hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md). Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
