@@ -61,3 +61,7 @@ On unchanged engine 291817b, explicit Stop after the failed HTTP stream retained
 ## v0.4.3 initial acceptance (2026-12-14)
 
 Engine 109d24f passed ARM64 compilation, expanded SCPD verification, readiness and all stopped repeat-all navigation checks (single-entry boundary faults, Previous wrap, standard slot insertion after last, Next wrap). First autonomous transition timed out; journal confirms the source failed before playback initialized, with no EOS. The unchanged candidate is pending recovery and retry. A bench-only media readiness preflight now checks the three HTTP fixture ranges before live playback tests. Keep production cold-storage tests separate and preserve the prior protocol-accepted rollback candidate.
+
+## v0.4.3 recovery and repeat-all acceptance retry (2026-12-15)
+
+Operator reported both Test EZ (explicit Stop/unload recovery, checkout synchronization and shell syntax checks) and Test EU.1 (repeat-all acceptance with media readiness preflight) passed on the unchanged v0.4.3 candidate, engine 109d24f and preflight commit a94e48c. These are operator-reported passes. Raw retry output and journal evidence were not supplied; exact timings, PID and individual EOS messages are not independently verified. Existing-functionality regression (EV), Home Assistant repeat-all interoperability (EW), visual checks, near-EOS race checks and reboot persistence remain pending. Earlier media startup failure and suspected cold-storage wake-up latency remain documented for v0.6.

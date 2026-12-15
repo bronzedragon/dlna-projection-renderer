@@ -9,7 +9,7 @@ SetPlayMode NewPlayMode=REPEAT_ALL (InstanceID=0) loops the indexed playlist in 
 - Switching to NORMAL immediately restores finite forward navigation, without stopping the current video. It unloads at the final natural EOS. Stop retains the collection and mode; explicit empty URI unloads it. Idle has no navigation actions even in repeat-all. Mode changes update advertised actions and state revision, not playlist revision.
 - Existing error recovery behavior is unchanged; this is not a fix for fatal media source errors. Cold storage and retry tolerance remain v0.6 scope.
 
-No special Home Assistant component is required for native looping. Actual native Home Assistant repeat-all action interoperability is a separate test. Use the guarded acceptance script with the usual fixture environment, unloaded renderer and competing automations disabled. Native compile and live validation pending.
+No special Home Assistant component is required for native looping. Actual native Home Assistant repeat-all action interoperability is a separate test. Use the guarded acceptance script with the usual fixture environment, unloaded renderer and competing automations disabled. Native compilation and deployment passed; operator reported recovery and the repeat-all acceptance retry passed on 2026-12-15. Existing-functionality regressions and Home Assistant interoperability remain pending.
 
 ## Acceptance command
 

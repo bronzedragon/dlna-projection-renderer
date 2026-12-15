@@ -5,7 +5,7 @@
 - Advertise and accept REPEAT_ALL, loop indexed media and preserve standard-next precedence.
 - Circular Next/Previous for multi-entry repeat-all; single entry uses repeat restart without playlist revision churn.
 - Refresh transport actions on mode change.
-- Native/live acceptance pending.
+- Native build, deployment, explicit recovery and repeat-all acceptance retry passed (operator reported 2026-12-15); broader regression and Home Assistant acceptance pending.
 
 ## v0.4.2b — current media synchronization candidate (not released)
 
