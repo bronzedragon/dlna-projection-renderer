@@ -1,4 +1,4 @@
-# v0.4.4 native shuffle design (implementation pending)
+# v0.4.4 native shuffle design
 
 ## Controller compatibility
 
@@ -28,4 +28,14 @@ All mutation and reporting remain under the transport lock. Non-destructive peek
 4. Native ARM64 compile, SCPD five-mode check, deploy v0.4.4, run live acceptance and previous regression suites.
 5. Reload native Home Assistant DLNA DMR integration if necessary to refresh advertised supported modes; verify shuffle on/off and repeat off/all mapping in both directions. Verify REPEAT_ONE fallback behavior separately.
 
-Design decision: RANDOM is implemented as successive shuffled passes without automatic duplicate plays within a pass, rather than independent random draws with replacement. This is chosen for seasonal video playlists and HA's repeat-all mapping. Implementation is not yet committed. v0.4.3 remains the accepted rollback engine. Production cold-storage and display-transition work remain separate.
+Design decision: RANDOM is implemented as successive shuffled passes without automatic duplicate plays within a pass, rather than independent random draws with replacement. This is chosen for seasonal video playlists and HA's repeat-all mapping. The isolated identity/order model is implemented in v0.4.4a; live integration is pending. v0.4.3 remains the accepted rollback engine. Production cold-storage and display-transition work remain separate.
+
+## v0.4.4a isolated order model
+
+src/playlist-order.[ch] uses fixed-capacity canonical and effective arrays of nonzero 64-bit session-local entry IDs, and current position plus high-water frontier. Payload ownership is external: the integrated transport must map each ID to its own URI and metadata even for duplicate URIs. The model has no GStreamer/UPnP dependencies and never accesses media. It preserves forward history after Previous when toggling shuffle: only the unvisited suffix beyond the frontier is shuffled or restored to canonical relative order. Clear truncates at current, including forward history, matching the existing clear contract. New standard-slot insertion selects the inserted ID and adjusts frontier while preserving forward history. Ordinary append reserves space for a nonempty independent slot. Reset invalidates session-local IDs. The caller supplies bounded random draws, and production will use GLib randomness; test draws are deterministic. RANDOM cycle can be staged on a value copy and committed after output release. This model deliberately does not implement transport mode advertising, autonomous playback, URI ownership or revision logic yet.
+
+### Reporting contract for integration
+
+Keep existing Playlist version=1 attributes, index and role semantics in effective order. Add optional per-entry id (decimal session-local identifier) and originalIndex (one-based canonical position), retaining URI and URIMetaData unchanged. X_GetPlaylistEntry stays indexed by effective position and existing output shape; original ordering can be reconstructed by sorting snapshot entries on originalIndex. History remains a prefix of the effective order, not a chronological audit. Clients must discard IDs on session replacement or renderer restart. Revision changes when effective order or collection changes; no-op mode writes and reads do not alter it. Existing consumers can ignore optional XML attributes. Canonical ordering is controller insertion order with standard slot inserted after current canonical entry. No new SOAP output fields in this sub-milestone.
+
+Run bash tests/test-playlist-order.sh on the Pi before integrating. The build wrapper now runs the same offline UBSan test. No installed renderer update is required. Native and local execution results remain to be recorded.

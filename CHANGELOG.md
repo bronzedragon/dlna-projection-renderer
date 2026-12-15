@@ -1,5 +1,11 @@
 # Projection renderer changes
 
+## v0.4.4a — isolated shuffle model (development only)
+
+- Fixed-capacity stable entry identity, canonical/effective ordering, forward history, reserved-slot insertion and staged random cycles.
+- Offline deterministic UBSan regression harness and build-wrapper integration.
+- No renderer transport or playback changes; validation pending.
+
 ## v0.4.3 — repeat-all candidate (not released)
 
 - Advertise and accept REPEAT_ALL, loop indexed media and preserve standard-next precedence.

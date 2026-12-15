@@ -29,6 +29,7 @@ git -C "$ROOT" archive "$commit" | tar -x -C "$out/source"
     make -j"$jobs"
     make check
     bash tests/test-last-change.sh
+    bash tests/test-playlist-order.sh
     python3 -m compileall -q tests
     # Execute module-level definitions without calling the live test or using the network.
     env RENDERER_URL=http://127.0.0.1:9 \
