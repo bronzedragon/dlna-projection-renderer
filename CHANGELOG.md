@@ -1,9 +1,9 @@
 # Projection renderer changes
 
-## v0.4.4ra — offline CLI cleanup (development candidate)
+## v0.4.4s — offline CLI cleanup (development candidate)
 
 - Release returned SCPD XML buffers after printing in all three CLI dump helpers.
-- Native v0.4.4r build passed; full leak attribution and candidate comparison pending. No claimed live crash fix.
+- Native v0.4.4r build passed; full leak attribution complete; candidate comparison pending. Use single-letter suffix s after build wrapper rejected ra. No claimed live crash fix.
 
 ## v0.4.4r — reliability investigation (development candidate)
 

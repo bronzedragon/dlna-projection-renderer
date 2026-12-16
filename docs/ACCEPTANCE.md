@@ -112,4 +112,6 @@ FN.2a passed on 2026-12-16: LastChange cleanup, 747 allocations and frees, zero 
 
 FN.4 passed on 2026-12-16: metadata UBSan and Memcheck, 245 allocations/frees, zero errors and outstanding bytes. FN.5 offline candidate build and service-description smoke checks pending. Empty-value logging guard added as a defensive correction; live crash root cause remains unresolved.
 
-FN.5a passed on 2026-12-16 (86e3e65 native v0.4.4r). FN.5b reported zero memory access errors but definite exit leaks of 40,508/29,708/21,168 bytes for transport/control/connmgr respectively. CLI XML buffer cleanup added; full leak attribution and comparison with v0.4.4ra pending. No live playback acceptance or deployment.
+FN.5a passed on 2026-12-16 (86e3e65 native v0.4.4r). FN.5b reported zero memory access errors but definite exit leaks of 40,508/29,708/21,168 bytes for transport/control/connmgr respectively. CLI XML buffer cleanup added; full leak attribution and comparison with v0.4.4s pending. No live playback acceptance or deployment.
+
+FN.5c passed leak attribution: per-service XML allocation plus a 16 KiB pre-main GLib allocation. FN.5d/e blocked by invalid two-letter candidate suffix; no corrected executable or valid comparison. Retry as v0.4.4s. Live crash investigation remains open.
