@@ -123,3 +123,5 @@ FN.6 initial deployment and live checks passed on 2026-12-16: explicit recovery 
 FN.6b passed native manual navigation. FN.6c natural EOS and repeat-one passed; repeat-all multi-entry loop and unload passed, then GetPositionInfo connection reset interrupted the suite. Shuffle/random not reached. Service diagnostics pending; no confirmed cause or complete native acceptance.
 
 FN.7a–b confirmed v0.4.4s SIGABRT with the same glibc heap-corruption detection signature as v0.4.4c. A second core was captured during active singleton REPEAT_ALL playback, before its first repeat boundary. Root cause remains unknown; matching-core backtrace comparison pending. No new acceptance or release claim.
+
+FN.7c–d completed: both symbolized core reports show matching allocator detection stacks in libupnp worker context. Matching executable identities preserved locally. Original cause remains unconfirmed; library symbol availability and ownership review next.
