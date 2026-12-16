@@ -49,9 +49,9 @@ if not required <= names:
 print("PASS: navigation and reporting SCPD")
 mode = next((v for v in root.findall(".//{*}stateVariable")
              if v.findtext("{*}name") == "CurrentPlayMode"), None)
-if mode is None or not {"NORMAL", "REPEAT_ONE", "REPEAT_ALL", "SHUFFLE"} <= {v.text for v in mode.findall(".//{*}allowedValue")}:
-    raise SystemExit("FAIL: repeat-all or shuffle not advertised")
-print("PASS: repeat-all and finite shuffle SCPD")
+if mode is None or not {"NORMAL", "REPEAT_ONE", "REPEAT_ALL", "SHUFFLE", "RANDOM"} <= {v.text for v in mode.findall(".//{*}allowedValue")}:
+    raise SystemExit("FAIL: missing playback mode")
+print("PASS: five playback modes SCPD")
 PY
 ) 2>&1 | tee "$out/build.log"
 install -m0755 "$out/source/src/gmediarender" "$out/gmediarender"

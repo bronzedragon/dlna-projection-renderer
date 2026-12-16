@@ -182,6 +182,7 @@ static const char *playmodi[] = {
     "REPEAT_ONE",
     "REPEAT_ALL",
     "SHUFFLE",
+    "RANDOM",
     NULL
 };
 
@@ -728,10 +729,15 @@ struct projection_selection {
     unsigned index;
     int standard_slot;
     int forward_wrap;
+    int random_cycle;
 };
 
 static int projection_repeat_all(void) {
     return strcmp(get_var(TRANSPORT_VAR_CUR_PLAY_MODE), "REPEAT_ALL") == 0;
+}
+
+static int projection_random(void) {
+    return strcmp(get_var(TRANSPORT_VAR_CUR_PLAY_MODE), "RANDOM") == 0;
 }
 
 static int projection_peek_next(struct projection_selection *selection) {
@@ -739,19 +745,24 @@ static int projection_peek_next(struct projection_selection *selection) {
     if (projection_has_standard_next()) {
         *selection = (struct projection_selection) {
             get_var(TRANSPORT_VAR_NEXT_AV_URI),
-            get_var(TRANSPORT_VAR_NEXT_AV_URI_META), projection_index_ + 1, 1, 0
+            get_var(TRANSPORT_VAR_NEXT_AV_URI_META), projection_index_ + 1, 1, 0, 0
         };
         return 1;
     }
     unsigned index;
     if (projection_pending_count())
         index = projection_index_ + 1;
-    else if (projection_repeat_all() && projection_length_ > 1)
+    else if (projection_random() && projection_length_ > 1) {
+        /* A boundary peek advertises availability only. No random draw,
+         * selection or permutation mutation occurs until output_stop succeeds. */
+        *selection = (struct projection_selection) { .random_cycle = 1 };
+        return 1;
+    } else if (projection_repeat_all() && projection_length_ > 1)
         index = 0;
     else
         return 0;
     *selection = (struct projection_selection) {
-        projection_entry(index)->uri, projection_entry(index)->meta, index, 0, index == 0
+        projection_entry(index)->uri, projection_entry(index)->meta, index, 0, index == 0, 0
     };
     return 1;
 }
@@ -766,7 +777,7 @@ static int projection_peek_previous(struct projection_selection *selection) {
     else
         return 0;
     *selection = (struct projection_selection) {
-        projection_entry(index)->uri, projection_entry(index)->meta, index, 0, 0
+        projection_entry(index)->uri, projection_entry(index)->meta, index, 0, 0, 0
     };
     return 1;
 }
@@ -789,6 +800,10 @@ static void projection_commit_selection(const struct projection_selection *selec
         projection_entries_[index].meta = meta;
         replace_var(TRANSPORT_VAR_NEXT_AV_URI, "");
         replace_var(TRANSPORT_VAR_NEXT_AV_URI_META, "");
+    } else if (selection->random_cycle) {
+        bool changed = playlist_order_random_cycle(&projection_order_, projection_draw, NULL);
+        g_assert(changed);
+        Log_info("transport", "RANDOM: New shuffled cycle");
     } else {
         /* Non-shuffle repeat-all may wrap in either direction; a forward
          * cycle resets the traversed frontier, Previous preserves it. */
@@ -1202,7 +1217,8 @@ static int set_play_mode(struct action_event *event)
     if (strcmp(mode, "NORMAL") != 0 &&
         strcmp(mode, "REPEAT_ONE") != 0 &&
         strcmp(mode, "REPEAT_ALL") != 0 &&
-        strcmp(mode, "SHUFFLE") != 0) {
+        strcmp(mode, "SHUFFLE") != 0 &&
+        strcmp(mode, "RANDOM") != 0) {
         upnp_set_error(
             event, UPNP_TRANSPORT_E_PLAYMODE_NS,
             "Unsupported play mode");
@@ -1213,7 +1229,7 @@ static int set_play_mode(struct action_event *event)
 
     replace_var(TRANSPORT_VAR_CUR_PLAY_MODE, mode);
     if (playlist_order_set_shuffle(&projection_order_,
-                                  strcmp(mode, "SHUFFLE") == 0,
+                                  (strcmp(mode, "SHUFFLE") == 0 || strcmp(mode, "RANDOM") == 0),
                                   projection_draw, NULL))
         projection_bump_revision();
     projection_refresh_actions();
@@ -1350,7 +1366,10 @@ static void inform_play_transition_from_output(enum PlayFeedback fb) {
         if (projection_peek_next(&next_selection) &&
             (next_selection.standard_slot ||
              strcmp(get_var(TRANSPORT_VAR_CUR_PLAY_MODE), "REPEAT_ONE") != 0)) {
-            Log_info("transport", "QUEUE: Advancing to %s", next_selection.uri);
+            if (next_selection.random_cycle)
+                Log_info("transport", "QUEUE: Starting randomized cycle");
+            else
+                Log_info("transport", "QUEUE: Advancing to %s", next_selection.uri);
             if (projection_select_media(&next_selection, 1) == 0) {
                 Log_info("transport", "QUEUE: Next track accepted");
             } else {
@@ -1367,7 +1386,8 @@ static void inform_play_transition_from_output(enum PlayFeedback fb) {
         if (transport_state_ == TRANSPORT_PLAYING &&
             mode != NULL &&
             (strcmp(mode, "REPEAT_ONE") == 0 ||
-             (strcmp(mode, "REPEAT_ALL") == 0 && projection_length_ == 1))) {
+             ((strcmp(mode, "REPEAT_ALL") == 0 || strcmp(mode, "RANDOM") == 0) &&
+              projection_length_ == 1))) {
 
             Log_info("transport",
                      "%s: Seeking to beginning", mode);

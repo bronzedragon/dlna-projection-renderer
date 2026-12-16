@@ -1,10 +1,17 @@
 # Projection renderer changes
 
+## v0.4.4c — continuous RANDOM candidate (not released)
+
+- Advertise RANDOM; preserve current permutation when toggling between SHUFFLE and RANDOM.
+- At final forward selection generate a new shuffled pass after output release, avoiding immediate same-entry repetition. Previous does not cross cycle boundaries.
+- Singleton RANDOM reuses native repeat restart. Standard NextURI retains priority.
+- Native and live validation pending.
+
 ## v0.4.4b — finite shuffle candidate (not released)
 
 - Integrate canonical payload ownership and effective entry IDs with transport navigation and playlist XML.
 - Advertise SHUFFLE with finite EOS, mode switching and original-order reporting; RANDOM remains pending.
-- Deployment and dedicated finite-shuffle protocol acceptance passed on 2026-12-15; existing regression suite pending.
+- Deployment and dedicated finite-shuffle protocol acceptance passed on 2026-12-15; all six existing regression suites subsequently passed on 2026-12-16.
 
 ## v0.4.4a — isolated shuffle model (development only)
 
