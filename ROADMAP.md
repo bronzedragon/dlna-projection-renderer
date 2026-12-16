@@ -12,7 +12,7 @@ Status as of 2026-12-16. This is a development plan, not a release announcement.
 | v0.4.0 / v0.4.0a | Standard next-media slot; serialize EOS transitions | Bench validated |
 | v0.4.1 | Internal playlist queue | Bench validated |
 | v0.4.1a | NO_MEDIA_PRESENT vs STOPPED lifecycle | Accepted rollback baseline |
-| v0.4.1b | Initial reliability investigation | Not reproduced; investigation deferred, non-blocking; no corrective patch |
+| v0.4.1b | Initial reliability investigation | Earlier SIGSEGV not reproduced; reopened for comparison with v0.4.4c heap-corruption crash; relationship unconfirmed |
 | v0.4.2 | Indexed navigation, retained history, non-destructive lookup | ARM64 compiled; first deployment blocked by LastChange assertion |
 | v0.4.2r | Recovery candidate: LastChange capacity and readiness regression | Native collector test and startup passed; navigation fault found |
 | v0.4.2s | Preserve action-specific SOAP error codes | Prior bench candidate; native build, live navigation and autonomous EOS/repeat protocol tests passed; retained for rollback |
@@ -21,8 +21,9 @@ Status as of 2026-12-16. This is a development plan, not a release announcement.
 | v0.4.3 | Repeat all | Deployed; native repeat-all, protocol regressions and HA mode selection/restoration passed; protocol-accepted rollback candidate |
 | v0.4.4a | Playlist identity and permutation model | Offline model test passed (operator reported) |
 | v0.4.4b | Finite shuffle and transport identity integration | Deployed; dedicated and all six regression suites passed; latest native protocol-accepted rollback candidate |
-| v0.4.4c | Continuous RANDOM playback | Dedicated live protocol acceptance passed; full regression pending |
-| v0.4.4d–e | Navigation, reporting synchronization and acceptance refinements | Planned |
+| v0.4.4c | Continuous RANDOM playback | Dedicated RANDOM acceptance passed; FI regression blocked by SIGABRT heap corruption |
+| v0.4.4r | Memory integrity and navigation reliability | Investigation active; core captured; GCC ASan probe blocked by runtime initialization |
+| v0.4.4d–e | Navigation, reporting synchronization and acceptance refinements | Deferred pending reliability investigation |
 | v0.4.4 | Shuffle | HA mode mapping verified; final acceptance pending |
 | v0.4.5 | Controller playlist transfer | Planned |
 | v0.4.6 | Enhanced metadata | Planned |
@@ -64,4 +65,4 @@ Keep OS image lifecycle separate from engine development. The intended appliance
 
 ## Immediate priority
 
-Complete v0.4.4c regression, then shuffle-specific reporting and GENA acceptance using [the design](docs/SHUFFLE.md); continue remaining physical hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md). Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
+Investigate the heap-corruption crash in [docs/RELIABILITY.md](docs/RELIABILITY.md) before shuffle-specific acceptance. Preserve v0.4.4b and earlier accepted binaries for rollback. Do not assume the earlier SIGSEGV and this SIGABRT have the same cause.

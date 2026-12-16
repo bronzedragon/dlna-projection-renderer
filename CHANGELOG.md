@@ -1,11 +1,16 @@
 # Projection renderer changes
 
+## v0.4.4r — reliability investigation (no corrective engine patch)
+
+- FI regression stopped during active Next; glibc reported heap corruption and the process aborted. Core and matching executable preserved locally.
+- FK inventory complete; standalone GCC ASan probe fails at runtime initialization. Alternative memory diagnostics and source review pending.
+
 ## v0.4.4c — continuous RANDOM candidate (not released)
 
 - Advertise RANDOM; preserve current permutation when toggling between SHUFFLE and RANDOM.
 - At final forward selection generate a new shuffled pass after output release, avoiding immediate same-entry repetition. Previous does not cross cycle boundaries.
 - Singleton RANDOM reuses native repeat restart. Standard NextURI retains priority.
-- Dedicated live RANDOM protocol acceptance passed on 2026-12-16; full regression and Home Assistant interoperability pending.
+- Dedicated live RANDOM protocol acceptance passed on 2026-12-16; full regression blocked by heap-corruption abort during active Next; Home Assistant interoperability pending.
 
 ## v0.4.4b — finite shuffle candidate (not released)
 

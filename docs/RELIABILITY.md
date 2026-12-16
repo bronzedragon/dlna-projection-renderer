@@ -1,0 +1,25 @@
+# v0.4.4r — Memory integrity investigation
+
+Status: investigation, no confirmed root cause or corrective engine patch.
+
+## Observed behavior
+
+On 2026-12-16 dedicated continuous RANDOM acceptance passed. FI current-media and playlist reporting/GENA suites passed. During subsequent manual navigation in NORMAL mode, active Next was accepted, then the renderer aborted with glibc's heap-corruption diagnostic. The next SOAP request was refused because the service had terminated. A core was captured with the matching executable preserved. The detecting malloc call stack came from a libupnp worker; this is not proof libupnp caused the corruption. GStreamer was initializing the next decoder concurrently. Earlier v0.4.1b SIGSEGV may be related but no common cause is established. Remaining FI suites were not reached.
+
+## Diagnostic environment
+
+ARM64, GCC 14.2.0, glibc 2.41, GLib 2.84.4, GStreamer 1.26.2, libupnp 1.14.20, GDB 16.3. Both GCC sanitizer libraries are present. Standalone ASan/UBSan probe fails at ASan allocator initialization before main. This resembles Debian bug 1115578 and LLVM issue 65144; kernel VA width must be checked rather than assumed. UBSan alone and Valgrind Memcheck are alternative diagnostic paths, subject to local runtime verification.
+
+References:
+- https://lists.debian.org/debian-gcc/2025/09/msg00172.html
+- https://github.com/llvm/llvm-project/issues/65144
+- https://valgrind.org/docs/manual/mc-manual.html
+
+## Next steps
+
+1. Verify kernel VA width and process resource limits; resolve package ownership of the linked libraries. Preserve core, binary and library versions; no kernel updates or global memory-layout changes during investigation.
+2. Verify standalone UBSan and native ARM64 Memcheck on a valid, benign allocation/free program. Inspect apt simulation before installing new diagnostic packages; do not upgrade libraries needed to interpret the existing core.
+3. Review allocation ownership and thread synchronization in transport, metadata, output and event collection. Start with offline component tests. Choose a diagnostic build and local bench configuration based on verified tooling. Instrumentation affects timing; hardware playback results under Memcheck must not be treated as performance acceptance.
+4. Implement a corrective patch only on supported evidence. Run offline regressions and normal bench acceptance. Preserve the v0.4.4b protocol-accepted rollback candidate. Do not claim the fault fixed from a single passing test.
+
+Keep raw core dumps, backtraces, private media URLs and local configuration outside the public repository. Do not expose the renderer to external networks for diagnostics. No installed renderer or service changes are made by this documentation.
