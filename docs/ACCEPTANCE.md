@@ -119,3 +119,5 @@ FN.5c passed leak attribution: per-service XML allocation plus a 16 KiB pre-main
 FN.5d/e passed on 2026-12-16: v0.4.4s build at f43a2f5; all three CLI XML outputs unchanged; renderer-owned SCPD leaks eliminated, with the same 16 KiB pre-main GLib allocation remaining per separate process. Live reliability is not established. Recover the accepted baseline before normal candidate deployment and functional checks.
 
 FN.6 initial deployment and live checks passed on 2026-12-16: explicit recovery to v0.4.4b, deploy v0.4.4s (f43a2f5), five idle readiness probes, current-media and playlist reporting/GENA suites with process continuity. Remaining native acceptance and root cause investigation pending.
+
+FN.6b passed native manual navigation. FN.6c natural EOS and repeat-one passed; repeat-all multi-entry loop and unload passed, then GetPositionInfo connection reset interrupted the suite. Shuffle/random not reached. Service diagnostics pending; no confirmed cause or complete native acceptance.

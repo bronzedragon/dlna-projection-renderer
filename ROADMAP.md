@@ -23,7 +23,7 @@ Status as of 2026-12-16. This is a development plan, not a release announcement.
 | v0.4.4b | Finite shuffle and transport identity integration | Deployed; dedicated and all six regression suites passed; latest native protocol-accepted rollback candidate |
 | v0.4.4c | Continuous RANDOM playback | Dedicated RANDOM acceptance passed; FI regression blocked by SIGABRT heap corruption |
 | v0.4.4r | Memory integrity and navigation reliability | Investigation active; core captured; GCC ASan blocked on 39-bit VA; UBSan passed; Valgrind probe passed; symbolized core available; offline component and CLI cleanup checks passed |
-| v0.4.4s | Reliability candidate and CLI cleanup | Deployed; current-media and playlist reporting/GENA passed; remaining native acceptance and root cause open |
+| v0.4.4s | Reliability candidate and CLI cleanup | Deployed; current-media, playlist/GENA, navigation, natural EOS and repeat-one passed; repeat-all interrupted by connection reset; diagnostics pending |
 | v0.4.4d–e | Navigation, reporting synchronization and acceptance refinements | Deferred pending reliability investigation |
 | v0.4.4 | Shuffle | HA mode mapping verified; final acceptance pending |
 | v0.4.5 | Controller playlist transfer | Planned |
