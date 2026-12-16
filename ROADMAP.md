@@ -22,7 +22,7 @@ Status as of 2026-12-16. This is a development plan, not a release announcement.
 | v0.4.4a | Playlist identity and permutation model | Offline model test passed (operator reported) |
 | v0.4.4b | Finite shuffle and transport identity integration | Deployed; dedicated and all six regression suites passed; latest native protocol-accepted rollback candidate |
 | v0.4.4c | Continuous RANDOM playback | Dedicated RANDOM acceptance passed; FI regression blocked by SIGABRT heap corruption |
-| v0.4.4r | Memory integrity and navigation reliability | Investigation active; core captured; GCC ASan blocked on 39-bit VA; UBSan passed; Valgrind installation simulation clean |
+| v0.4.4r | Memory integrity and navigation reliability | Investigation active; core captured; GCC ASan blocked on 39-bit VA; UBSan passed; Valgrind probe passed; symbolized core available; offline component memory checks next |
 | v0.4.4d–e | Navigation, reporting synchronization and acceptance refinements | Deferred pending reliability investigation |
 | v0.4.4 | Shuffle | HA mode mapping verified; final acceptance pending |
 | v0.4.5 | Controller playlist transfer | Planned |
