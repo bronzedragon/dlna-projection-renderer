@@ -49,6 +49,7 @@ def load(mode, standard=False):
 
 def wait_end(uri, target, label, repeat=False):
     """Require evidence of near-end playback before accepting a transition."""
+    targets = (target,) if isinstance(target, str) else tuple(target)
     deadline = time.monotonic() + limit
     high = 0
     duration = 0
@@ -61,10 +62,10 @@ def wait_end(uri, target, label, repeat=False):
         d = seconds(p.get("TrackDuration", ""))
         near = duration > 20 and high >= duration - 8
         if current != uri:
-            if not repeat and current == target and seen and near:
+            if not repeat and current in targets and seen and near:
                 identity()
                 print("PASS:", label, flush=True)
-                return
+                return current
             raise RuntimeError(label + ": unexpected or premature URI transition")
         if repeat and seen and near and pos <= 5 and high - pos >= 15:
             # Position reset can precede the actual decoder restart; require
@@ -272,15 +273,112 @@ def finite_shuffle():
     soap("SetPlayMode", NewPlayMode="NORMAL")
 
 
+def random_playback():
+    idle("Start unloaded")
+    soap("SetPlayMode", NewPlayMode="SHUFFLE")
+    soap("SetAVTransportURI", CurrentURI=A, CurrentURIMetaData=meta(A))
+    for uri in (B, C):
+        soap("X_AppendPlaylistURI", NextURI=uri, NextURIMetaData=meta(uri))
+    rows = shuffled_snapshot()
+    before = current()
+    soap("SetPlayMode", NewPlayMode="RANDOM")
+    after = current()
+    require(after["PlayMode"] == "RANDOM" and
+            after["PlaylistRevision"] == before["PlaylistRevision"] and
+            int(after["StateRevision"]) > int(before["StateRevision"]) and
+            shuffled_snapshot() == rows, "SHUFFLE to RANDOM must preserve permutation")
+    soap("Previous", expected_error=701)
+    for row in rows[1:]:
+        soap("Next")
+        require(current()["CurrentURIMetaData"] == row[3], "Stopped RANDOM order")
+    before = current()
+    require("NEXT" in before["Actions"].split(","), "RANDOM must advertise Next at boundary")
+    for _ in range(3):
+        require(shuffled_snapshot() == rows and current()["PlaylistRevision"] == before["PlaylistRevision"],
+                "Boundary reporting changed permutation or revision")
+        fields("GetCurrentTransportActions")
+    soap("SetPlayMode", NewPlayMode="RANDOM")
+    require(current()["StateRevision"] == before["StateRevision"], "No-op RANDOM changed state revision")
+    # The independent slot wins at the cycle boundary, even for duplicate URI.
+    slot_meta = meta(A).replace("Navigation test A", "Standard slot duplicate A")
+    soap("SetNextAVTransportURI", NextURI=A, NextURIMetaData=slot_meta)
+    before = current()
+    soap("Next")
+    extended = shuffled_snapshot()
+    require(len(extended)==4 and extended[-1][2:] == (A,slot_meta) and
+            extended[-1][0] not in {r[0] for r in rows}, "Slot priority or identity")
+    require(current()["Position"]=="4" and not current()["NextURI"] and
+            int(current()["PlaylistRevision"])==int(before["PlaylistRevision"])+1,
+            "Slot selection state/revision")
+    before = current()
+    soap("Next")
+    wrapped = shuffled_snapshot()
+    require(set(wrapped)==set(extended) and wrapped[0][0]!=extended[-1][0] and
+            current()["Position"]=="1" and int(current()["PlaylistRevision"])==int(before["PlaylistRevision"])+1,
+            "Manual RANDOM cycle wrap")
+    soap("Previous", expected_error=701)
+    soap("SetPlayMode", NewPlayMode="SHUFFLE")
+    require(shuffled_snapshot()==wrapped, "RANDOM to SHUFFLE reordered")
+    soap("SetAVTransportURI", CurrentURI="", CurrentURIMetaData="")
+    idle("Stopped RANDOM boundaries, no-op, slot and cycle checks complete")
+
+    # Two full passes of distinct media; observe natural EOS at the wrap.
+    soap("SetPlayMode", NewPlayMode="RANDOM")
+    soap("SetAVTransportURI", CurrentURI=A, CurrentURIMetaData=meta(A))
+    for uri in (B,C):
+        soap("X_AppendPlaylistURI", NextURI=uri, NextURIMetaData=meta(uri))
+    rows = shuffled_snapshot()
+    original = set(rows)
+    soap("Play", Speed=1)
+    for i in range(2):
+        before = current()
+        wait_end(rows[i][2], rows[i+1][2], f"RANDOM pass 1 EOS {i+1}")
+        after = current()
+        require(after["Position"]==str(i+2) and after["CurrentURIMetaData"]==rows[i+1][3] and
+                int(after["PlaylistRevision"])==int(before["PlaylistRevision"])+1,
+                "First pass selection")
+    before = current()
+    selected = wait_end(rows[-1][2], {A,B,C}-{rows[-1][2]}, "RANDOM natural cycle wrap")
+    wrapped = shuffled_snapshot()
+    after = current()
+    require(set(wrapped)==original and wrapped[0][2]==selected and
+            wrapped[0][0]!=rows[-1][0] and after["Position"]=="1" and
+            after["CurrentURIMetaData"]==wrapped[0][3] and
+            int(after["PlaylistRevision"])==int(before["PlaylistRevision"])+1,
+            "Autonomous wrap changed collection or revision")
+    require("PREVIOUS" not in after["Actions"].split(","), "Cross-cycle Previous advertised")
+    for i in range(2):
+        wait_end(wrapped[i][2], wrapped[i+1][2], f"RANDOM pass 2 EOS {i+1}")
+        require(current()["CurrentURIMetaData"]==wrapped[i+1][3], "Second pass metadata")
+    before = current()
+    soap("SetPlayMode", NewPlayMode="SHUFFLE")
+    require(shuffled_snapshot()==wrapped and current()["PlaylistRevision"]==before["PlaylistRevision"],
+            "Disable repeat must retain shuffled order")
+    wait_end(wrapped[-1][2], "", "SHUFFLE terminal EOS after RANDOM")
+    idle("Two complete randomized passes, then terminal unload")
+    soap("SetPlayMode", NewPlayMode="RANDOM")
+    soap("SetAVTransportURI", CurrentURI=A, CurrentURIMetaData=meta(A))
+    soap("Play", Speed=1)
+    before = current()
+    wait_end(A,A,"Single-entry RANDOM restart",repeat=True)
+    after = current()
+    require(after["PlaylistRevision"]==before["PlaylistRevision"] and
+            int(after["StateRevision"])>int(before["StateRevision"]) and after["Position"]=="1",
+            "Single-entry RANDOM revision")
+    soap("SetPlayMode", NewPlayMode="NORMAL")
+    wait_end(A,"","Single-entry NORMAL terminal EOS")
+    idle("RANDOM suite leaves renderer unloaded")
+
+
 def main():
     global initial
-    if len(sys.argv) != 2 or sys.argv[1] not in ("natural", "repeat", "repeat-all", "shuffle"):
-        raise SystemExit("Usage: test-autonomous-playback.py natural|repeat|repeat-all|shuffle")
+    if len(sys.argv) != 2 or sys.argv[1] not in ("natural", "repeat", "repeat-all", "shuffle", "random"):
+        raise SystemExit("Usage: test-autonomous-playback.py natural|repeat|repeat-all|shuffle|random")
     initial = proc()
     print(initial, flush=True)
     if "MainPID=0" in initial:
         raise RuntimeError("Renderer has no running process")
-    {"natural": natural, "repeat": repeat, "repeat-all": repeat_all, "shuffle": finite_shuffle}[sys.argv[1]]()
+    {"natural": natural, "repeat": repeat, "repeat-all": repeat_all, "shuffle": finite_shuffle, "random": random_playback}[sys.argv[1]]()
     identity()
     print("PASS: autonomous playback suite; process and invocation unchanged", flush=True)
 
