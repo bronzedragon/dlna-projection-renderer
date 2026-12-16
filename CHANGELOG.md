@@ -1,9 +1,10 @@
 # Projection renderer changes
 
-## v0.4.4r — reliability investigation (no corrective engine patch)
+## v0.4.4r — reliability investigation (development candidate)
 
 - FI regression stopped during active Next; glibc reported heap corruption and the process aborted. Core and matching executable preserved locally.
-- FK inventory complete; standalone GCC ASan probe fails at runtime initialization. Alternative memory diagnostics and source review pending.
+- FK inventory complete; GCC ASan blocked at initialization on this environment. UBSan and Memcheck operational.
+- Offline playlist, collector and metadata memory checks passed following cleanup corrections. Guard empty state values in logging. No confirmed live crash fix; native candidate build and offline CLI validation pending.
 
 ## v0.4.4c — continuous RANDOM candidate (not released)
 
