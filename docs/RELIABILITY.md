@@ -23,3 +23,7 @@ References:
 4. Implement a corrective patch only on supported evidence. Run offline regressions and normal bench acceptance. Preserve the v0.4.4b protocol-accepted rollback candidate. Do not claim the fault fixed from a single passing test.
 
 Keep raw core dumps, backtraces, private media URLs and local configuration outside the public repository. Do not expose the renderer to external networks for diagnostics. No installed renderer or service changes are made by this documentation.
+
+## FL.1–FL.3 results (2026-12-16)
+
+The operator confirmed a 39-bit ARM64 virtual address configuration with 4 KiB pages and unlimited shell virtual memory. The standalone UBSan probe passed. APT simulation offers Valgrind 3.24.0-3 and the matching libc6-dbg 2.41-12+rpt2+deb13u6, with zero upgrades or removals. These findings support the ASan runtime compatibility diagnosis. Actual Valgrind operation has not yet been tested. Next: install only the two proposed diagnostic packages after checking the transaction, run a benign standalone Memcheck probe, and regenerate the existing core backtrace with matching libc debug symbols. Keep the renderer and existing libraries unchanged. No corrective engine patch.
