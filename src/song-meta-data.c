@@ -53,6 +53,8 @@ void SongMetaData_clear(struct SongMetaData *value) {
 	value->album = NULL;
 	free((char*)value->genre);
 	value->genre = NULL;
+	free((char*)value->composer);
+	value->composer = NULL;
 }
 
 static const char kDidlHeader[] = "<DIDL-Lite "

@@ -107,3 +107,5 @@ FL.1–FL.3 passed on 2026-12-16: kernel VA width 39 bits, 4 KiB pages, UBSan pr
 FM.1–FM.4 passed on 2026-12-16: matching glibc symbols and Valgrind installed without upgrading existing libraries; standalone Memcheck zero errors and leaks; existing core symbolized and runtime package ownership resolved. Original corruption source remains unconfirmed. Offline component memory checks next.
 
 FN.1 passed with zero Memcheck errors/leaks. FN.2 functional assertions passed but exit cleanup leaked 4,465 bytes; no invalid accesses reported. FN.3 found matching GStreamer base debug package only in existing indexes. Collector/test cleanup added for repeat offline checks; not a crash fix. No live deployment.
+
+FN.2a passed on 2026-12-16: LastChange cleanup, 747 allocations and frees, zero errors/leaks, UBSan passed. FN.4 metadata composer cleanup and ordinary round-trip regression added; execution pending. Live heap-corruption cause remains unknown.
