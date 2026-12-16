@@ -297,6 +297,28 @@ UPnPLastChangeCollector_new(variable_container_t *variable_container,
 	return result;
 }
 
+/* Caller must hold the service lock (or have exclusive ownership during
+ * shutdown/tests), with no callback dispatch or open transaction in progress.
+ * The container must still exist. */
+void UPnPLastChangeCollector_delete(upnp_last_change_collector_t *object) {
+    if (!object) return;
+    assert(object->open_transactions == 0);
+    struct cb_list **link = &object->variable_container->callbacks;
+    while (*link) {
+        struct cb_list *item = *link;
+        if (item->callback == UPnPLastChangeCollector_callback &&
+            item->userdata == object) {
+            *link = item->next;
+            free(item);
+            break;
+        }
+        link = &item->next;
+    }
+    UPnPLastChangeBuilder_delete(object->builder);
+    free(object->not_eventable_variables);
+    free(object);
+}
+
 void UPnPLastChangeCollector_add_ignore(upnp_last_change_collector_t *object,
 					int variable_num) {
 	assert(variable_num >= 0 && variable_num < object->variable_count);

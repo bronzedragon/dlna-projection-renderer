@@ -63,7 +63,11 @@ int main(void) {
     assert(!strstr(xml, "TestVar64"));
     assert(!VariableContainer_change(v, 65, "1"));
     assert(notifications == 4);
-    /* Collector lifetime is the service lifetime; upstream has no destructor. */
     puts("PASS: LastChange collector capacity, ignore isolation and batching");
+    UPnPLastChangeCollector_delete(c);
+    assert(VariableContainer_change(v, 0, "2"));
+    assert(notifications == 4);
+    VariableContainer_delete(v);
+    puts("PASS: LastChange collector detach and container cleanup");
     return 0;
 }

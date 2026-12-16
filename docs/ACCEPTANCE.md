@@ -105,3 +105,5 @@ FI current-media and playlist/GENA suites passed, followed by stopped navigation
 FL.1–FL.3 passed on 2026-12-16: kernel VA width 39 bits, 4 KiB pages, UBSan probe successful, and APT simulated installation of Valgrind plus matching libc debug symbols with no upgrades or removals. Runtime Memcheck verification and symbolized core analysis remain pending.
 
 FM.1–FM.4 passed on 2026-12-16: matching glibc symbols and Valgrind installed without upgrading existing libraries; standalone Memcheck zero errors and leaks; existing core symbolized and runtime package ownership resolved. Original corruption source remains unconfirmed. Offline component memory checks next.
+
+FN.1 passed with zero Memcheck errors/leaks. FN.2 functional assertions passed but exit cleanup leaked 4,465 bytes; no invalid accesses reported. FN.3 found matching GStreamer base debug package only in existing indexes. Collector/test cleanup added for repeat offline checks; not a crash fix. No live deployment.
