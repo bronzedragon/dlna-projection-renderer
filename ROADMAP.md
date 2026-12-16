@@ -21,7 +21,7 @@ Status as of 2026-12-16. This is a development plan, not a release announcement.
 | v0.4.3 | Repeat all | Deployed; native repeat-all, protocol regressions and HA mode selection/restoration passed; protocol-accepted rollback candidate |
 | v0.4.4a | Playlist identity and permutation model | Offline model test passed (operator reported) |
 | v0.4.4b | Finite shuffle and transport identity integration | Deployed; dedicated and all six regression suites passed; latest native protocol-accepted rollback candidate |
-| v0.4.4c | Continuous RANDOM playback | Implemented; native/live validation pending |
+| v0.4.4c | Continuous RANDOM playback | Dedicated live protocol acceptance passed; full regression pending |
 | v0.4.4d–e | Navigation, reporting synchronization and acceptance refinements | Planned |
 | v0.4.4 | Shuffle | HA mode mapping verified; final acceptance pending |
 | v0.4.5 | Controller playlist transfer | Planned |
@@ -64,4 +64,4 @@ Keep OS image lifecycle separate from engine development. The intended appliance
 
 ## Immediate priority
 
-Validate v0.4.4c continuous RANDOM using [the design](docs/SHUFFLE.md); continue remaining physical hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md). Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
+Complete v0.4.4c regression, then shuffle-specific reporting and GENA acceptance using [the design](docs/SHUFFLE.md); continue remaining physical hardware checks in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md). Preserve v0.4.1a for rollback. The earlier intermittent crash is deferred, non-blocking and not claimed fixed.
