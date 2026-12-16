@@ -117,3 +117,5 @@ FN.5a passed on 2026-12-16 (86e3e65 native v0.4.4r). FN.5b reported zero memory 
 FN.5c passed leak attribution: per-service XML allocation plus a 16 KiB pre-main GLib allocation. FN.5d/e blocked by invalid two-letter candidate suffix; no corrected executable or valid comparison. Retry as v0.4.4s. Live crash investigation remains open.
 
 FN.5d/e passed on 2026-12-16: v0.4.4s build at f43a2f5; all three CLI XML outputs unchanged; renderer-owned SCPD leaks eliminated, with the same 16 KiB pre-main GLib allocation remaining per separate process. Live reliability is not established. Recover the accepted baseline before normal candidate deployment and functional checks.
+
+FN.6 initial deployment and live checks passed on 2026-12-16: explicit recovery to v0.4.4b, deploy v0.4.4s (f43a2f5), five idle readiness probes, current-media and playlist reporting/GENA suites with process continuity. Remaining native acceptance and root cause investigation pending.

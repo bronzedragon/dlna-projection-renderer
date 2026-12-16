@@ -3,7 +3,7 @@
 ## v0.4.4s — offline CLI cleanup (development candidate)
 
 - Release returned SCPD XML buffers after printing in all three CLI dump helpers.
-- Native v0.4.4r build passed; full leak attribution complete; v0.4.4s candidate comparison passed, with unchanged XML and renderer-owned SCPD leaks eliminated. Residual 16 KiB GLib initialization allocation tracked separately. Live acceptance pending. No claimed live crash fix.
+- Native v0.4.4r build passed; full leak attribution complete; v0.4.4s candidate comparison passed, with unchanged XML and renderer-owned SCPD leaks eliminated. Residual 16 KiB GLib initialization allocation tracked separately. Deployed after successful rollback recovery; current-media and playlist reporting/GENA suites passed. Remaining live acceptance pending. No claimed live crash fix.
 
 ## v0.4.4r — reliability investigation (development candidate)
 
