@@ -1,5 +1,10 @@
 # Projection renderer changes
 
+## v0.4.4ra — offline CLI cleanup (development candidate)
+
+- Release returned SCPD XML buffers after printing in all three CLI dump helpers.
+- Native v0.4.4r build passed; full leak attribution and candidate comparison pending. No claimed live crash fix.
+
 ## v0.4.4r — reliability investigation (development candidate)
 
 - FI regression stopped during active Next; glibc reported heap corruption and the process aborted. Core and matching executable preserved locally.

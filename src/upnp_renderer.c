@@ -101,6 +101,7 @@ void upnp_renderer_dump_connmgr_scpd(void)
 	buf = upnp_get_scpd(upnp_connmgr_get_service());
 	assert(buf != NULL);
 	fputs(buf, stdout);
+	free(buf);
 }
 void upnp_renderer_dump_control_scpd(void)
 {
@@ -108,6 +109,7 @@ void upnp_renderer_dump_control_scpd(void)
 	buf = upnp_get_scpd(upnp_control_get_service());
 	assert(buf != NULL);
 	fputs(buf, stdout);
+	free(buf);
 }
 void upnp_renderer_dump_transport_scpd(void)
 {
@@ -115,6 +117,7 @@ void upnp_renderer_dump_transport_scpd(void)
 	buf = upnp_get_scpd(upnp_transport_get_service());
 	assert(buf != NULL);
 	fputs(buf, stdout);
+	free(buf);
 }
 
 static int upnp_renderer_init(void)

@@ -111,3 +111,5 @@ FN.1 passed with zero Memcheck errors/leaks. FN.2 functional assertions passed b
 FN.2a passed on 2026-12-16: LastChange cleanup, 747 allocations and frees, zero errors/leaks, UBSan passed. FN.4 metadata composer cleanup and ordinary round-trip regression added; execution pending. Live heap-corruption cause remains unknown.
 
 FN.4 passed on 2026-12-16: metadata UBSan and Memcheck, 245 allocations/frees, zero errors and outstanding bytes. FN.5 offline candidate build and service-description smoke checks pending. Empty-value logging guard added as a defensive correction; live crash root cause remains unresolved.
+
+FN.5a passed on 2026-12-16 (86e3e65 native v0.4.4r). FN.5b reported zero memory access errors but definite exit leaks of 40,508/29,708/21,168 bytes for transport/control/connmgr respectively. CLI XML buffer cleanup added; full leak attribution and comparison with v0.4.4ra pending. No live playback acceptance or deployment.
